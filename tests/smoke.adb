@@ -1,0 +1,128 @@
+--  Smoke test (D-027): calls every core unit at least once with contracts
+--  and assertions on. Prints one line per check; exits 1 on the first miss.
+with Ada.Command_Line;
+with Ada.Text_IO;  use Ada.Text_IO;
+with Interfaces;   use Interfaces;
+with Real_Math;    use Real_Math;
+with Polygon_Pi;   use Polygon_Pi;
+with Polygon_View; use Polygon_View;
+with Host_API;     use Host_API;
+
+procedure Smoke is
+   Checks : Natural := 0;
+
+   procedure Check (Ok : Boolean; What : String) is
+   begin
+      if not Ok then
+         Put_Line ("FAIL: " & What);
+         Ada.Command_Line.Set_Exit_Status (Ada.Command_Line.Failure);
+         raise Program_Error with What;
+      end if;
+      Checks := Checks + 1;
+      Put_Line ("ok   " & What);
+   end Check;
+
+   T : constant Table := Build;
+   A : constant Angle_Table := Make_Angles;
+begin
+   --  Real_Math
+   Check (Sqrt (0.0) = 0.0, "Sqrt (0) = 0");
+   Check (Sqrt (4.0) = 2.0, "Sqrt (4) = 2 exactly");
+   Check (abs (Sqrt (2.0) - 1.41421_35623_73095) < 1.0E-15, "Sqrt (2)");
+   Check (abs (Sqrt (1.0E-20) - 1.0E-10) < 1.0E-24, "Sqrt (1E-20)");
+   Check (Floor (2.5) = 2 and then Floor (-2.5) = -3 and then Floor (3.0) = 3, "Floor");
+
+   --  Polygon_Pi: the table
+   Check (Sides (Max_Level) = 786_432, "level 17 has 786,432 sides");
+   Check (T (0).Inner = 3.0, "hexagon inside: half-perimeter 3");
+   Check (abs (T (0).Outer - 2.0 * Sqrt (3.0)) < 1.0E-15, "hexagon outside: 2 sqrt 3");
+   Check (T (1).Outer < 3.2154 and then T (1).Outer > 3.2153, "12-gon outside ~ 3.21539");
+   Check (T (4).Inner > 3.1408 and then T (4).Outer < 3.1429,
+          "96-gon: Archimedes' 3 10/71 < pi < 3 1/7");
+   Check (T (4).Inner > 3.0 + 10.0 / 71.0 and then T (4).Outer < 3.0 + 1.0 / 7.0,
+          "96-gon bounds inside Archimedes' fractions");
+   for K in Level loop
+      Check (T (K).Inner < Pi_Reference and then Pi_Reference < T (K).Outer,
+             "level" & K'Image & ": inner < pi < outer");
+   end loop;
+   Check (T (Max_Level).Agreed >= 10, "786,432 sides: at least 10 agreed digits ("
+          & T (Max_Level).Agreed'Image & " )");
+   Check (Scaled (T (0).Inner) = 3_000_000_000_000_000, "Scaled (3.0)");
+   Check (Agreed_Digits (3.14159, 3.14160) = 4, "Agreed_Digits (3.14159, 3.14160) = 4 (3.141)");
+
+   --  Polygon_Pi: geometry
+   for L in Geo_Level loop
+      Check (abs (A (L).C ** 2 + A (L).S ** 2 - 1.0) < 1.0E-14, "angle table row" & L'Image);
+   end loop;
+   declare
+      P0 : constant Point := Vertex (A, 0, 0, False);
+      P1 : constant Point := Vertex (A, 0, 1, False);
+      Q  : constant Point := Vertex (A, 17, 393_216, False);    --  half way: (-1, 0)
+      C0 : constant Point := Vertex (A, 0, 0, True);
+      Last : constant Point := Vertex (A, 17, Geo_Sides (17), False);
+   begin
+      Check (P0.X = 1.0 and then P0.Y = 0.0, "vertex 0 at (1, 0)");
+      Check (abs (P1.X - 0.5) < 1.0E-15, "hexagon vertex 1 at 60 degrees");
+      Check (abs (Q.X + 1.0) < 1.0E-14 and then abs (Q.Y) < 1.0E-14, "786,432-gon vertex 393,216 at (-1, 0)");
+      Check (abs (C0.X ** 2 + C0.Y ** 2 - 4.0 / 3.0) < 1.0E-14, "outer hexagon corner radius 2/sqrt 3");
+      Check (Last.Y < 0.0 and then Last.X > 0.99999, "last vertex just below (1, 0)");
+      Check (Nearest_Index (A, 17, -1.0, 1.0E-9) = 393_216, "Nearest_Index finds (-1, 0)");
+      Check (Nearest_Index (A, 0, 0.5, 0.8) = 1, "Nearest_Index hexagon");
+      Check (Nearest_Index (A, 3, 1.0, -0.01) = 0, "Nearest_Index wraps to 0");
+   end;
+
+   --  Polygon_View
+   declare
+      V : View := Default_View (390, 700);
+      S : Segment_Array;
+      R : Trace_Result;
+   begin
+      Check (Pow2 (16) = 2.0 and then Pow2 (32 + 8) > 5.656 and then Pow2 (0) = 1.0, "Pow2");
+      Check (abs (Scale (V) - 0.42 * 390.0) < 1.0E-9, "Scale at zoom 0");
+      Trace (A, V, 0, Inner, S, R);
+      Check (R.Count = 6 and then R.Stride = 1, "whole hexagon: 6 segments");
+      Trace (A, V, 17, Inner, S, R);
+      Check (R.Count = Max_Segments and then R.Stride = 192 and then R.Error_Mpx <= 1,
+             "786,432-gon whole: 4096 segments, stride 192, error <= 1 millipixel");
+      Trace (A, V, 0, Circle, S, R);
+      Check (R.Level > 3 and then R.Count > 90, "circle traced finer than a pixel");
+      Zoom_To_Edge (V, A, 17);
+      Check (V.Zoom > 500 and then V.Zoom < Max_Zoom, "edge zoom for 786,432 sides in range");
+      Trace (A, V, 17, Inner, S, R);
+      Check (R.Count >= 1 and then R.Stride = 1, "zoomed 786,432-gon: real edges, stride 1");
+      Trace (A, V, 17, Outer, S, R);
+      Check (R.Count >= 1, "zoomed outer polygon visible");
+      Trace (A, V, 17, Circle, S, R);
+      Check (R.Count >= 1 and then R.Level > 17, "zoomed circle drawn finer than level 17");
+      Pan (V, 10, 10);
+      Zoom_At (V, 195, 350, -16);
+      Check (V.Zoom > 400, "Pan and Zoom_At");
+   end;
+
+   --  Host_API (the wasm exports, natively)
+   Check (PP_Sides (0) = -1, "exports refuse before it_init");
+   Init;
+   Check (ABI_Version = 1 and then Version_Major = 0 and then Version_Minor = 1, "versions");
+   Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
+   Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
+   Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
+          and then PP_Chunk (0, 1, 2) = 16151 and then PP_Chunk (0, 2, 0) = -1,
+          "pp_chunk: 2 sqrt 3 = 3.46410 16151 ...");
+   PP_Set_Size (390, 700);
+   PP_Set_Level (5);
+   Check (PP_Level = 5, "pp_set_level");
+   PP_Set_Level (99);
+   Check (PP_Level = 5, "pp_set_level ignores 99");
+   Check (PP_Trace (1) = 192 and then PP_Stride = 1 and then PP_Error_Mpx = 0
+          and then PP_Trace_Level = 5, "pp_trace 192-gon");
+   Check (PP_Seg (1, 0) /= -1 or else PP_Seg (1, 1) /= -1, "pp_seg");
+   Check (PP_Seg (0, 0) = -1 and then PP_Trace (3) = -1, "pp_seg/pp_trace refuse bad input");
+   PP_Zoom_Edge;
+   Check (PP_Zoom_Step > 0, "pp_zoom_edge");
+   PP_Pan (5, 5);
+   PP_Zoom (195, 350, 16);
+   PP_Reset;
+   Check (PP_Zoom_Step = 0, "pp_pan, pp_zoom, pp_reset");
+
+   Put_Line ("smoke:" & Checks'Image & " checks passed");
+end Smoke;

@@ -1,0 +1,228 @@
+# ada-iterative-topology — design 0.1
+
+Status: item 1 landed as v0.1 (2026-11-29, Europe/Berlin). Later sections are plans, refined at
+each item's own plan and Go.
+
+## 1. Purpose and audience
+
+A public teaching site that walks through the mathematical arc of the Manim video
+*The Point at Infinity*, one step per page. A casual visitor gets one plain opening and something
+to move with a finger; formulas and engineering notes sit in a collapsed fold. Robert tests on an
+iPhone 13 (Safari) and in mobile Chrome, so every page is mobile first: 320 px and up, drag,
+pinch, double tap, buttons at least 44 px.
+
+All mathematics runs in Plain Ada with contracts, compiled to WebAssembly (AdaWebPack).
+JavaScript only draws what Ada computes and runs the page shell (D-014).
+
+## 2. The arc (from the video) and sources
+
+The video's sequence, as Robert summarised it, gives the eight steps. Background reading came to
+Robert as Wikipedia references (suggested by Gemini); we cite them and paraphrase, never copy:
+
+| Step | Idea | Wikipedia |
+| --- | --- | --- |
+| 1 | Archimedes squeezes π between polygons of 6 · 2^k sides (to 786,432) | [Approximations of π](https://en.wikipedia.org/wiki/Approximations_of_pi), [Method of exhaustion](https://en.wikipedia.org/wiki/Method_of_exhaustion) |
+| 2 | 401 circles on circles (Fourier epicycles) draw the infinity sign | [Fourier series](https://en.wikipedia.org/wiki/Fourier_series), [Epicycle](https://en.wikipedia.org/wiki/Deferent_and_epicycle) |
+| 3 | Lissajous curves close for a whole-number ratio; detuned, never | [Lissajous curve](https://en.wikipedia.org/wiki/Lissajous_curve) |
+| 4 | Collatz: 27 peaks at 9,232, then 4 → 2 → 1; does every start halt? | [Collatz conjecture](https://en.wikipedia.org/wiki/Collatz_conjecture), [Halting problem](https://en.wikipedia.org/wiki/Halting_problem) |
+| 5 | Mandelbrot escape time and zoom | [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set) |
+| 6 | The plane wrapped onto a sphere; infinity becomes one point | [Stereographic projection](https://en.wikipedia.org/wiki/Stereographic_projection), [Riemann sphere](https://en.wikipedia.org/wiki/Riemann_sphere), [Projectively extended real line](https://en.wikipedia.org/wiki/Projectively_extended_real_line) |
+| 7 | Hopf fibration: circles of S³ turned through 4D | [Hopf fibration](https://en.wikipedia.org/wiki/Hopf_fibration) |
+| 8 | Physics toys: conformal diagrams, cyclic cosmology; double slit | [Penrose diagram](https://en.wikipedia.org/wiki/Penrose_diagram), [Conformal cyclic cosmology](https://en.wikipedia.org/wiki/Conformal_cyclic_cosmology) |
+
+Credit: the video *The Point at Infinity* (made with Manim) for the sequence of ideas. No frames,
+narration or source from it are used. Where a page states a historical or physical claim, it is
+checked against the cited article first and marked as ours where it is our own model.
+
+## 3. ada-bot-brain rules that apply
+
+Every project: plan and Go per item (D-010), Plain Ada aim (D-014), D-022 SPARK level names,
+D-023, D-024. Ada core: D-001 (web-safe subset, see `WEB_SAFE.md`), D-003, D-008, D-011, D-012,
+D-015; native binary D-002; Ada/wasm D-004, D-006, D-016, D-027; every page D-005 (stamp and
+`version.txt`), D-025 (en-GB, de, es, fr flags; sound toggle; reduced motion; Debug button) and
+the light F9 report D-009 (not a game, D-026).
+
+## 4. Numbers
+
+- Host interface: integers only (D-004). Reals cross as pixels or as decimal digit groups.
+- Exact things are integers: side counts, Collatz values (`Unsigned_64`), ratios, iteration
+  counts, zoom steps (sixteenths of an octave).
+- Geometry and analysis use IEEE binary64 (`Long_Float`) with only `+ - * /`, our own Newton
+  square root and later our own sine/cosine/arctangent (AdaWebPack has no
+  `Elementary_Functions`). These operations round identically natively and in WebAssembly;
+  `tests/determinism.sh` proves it digit for digit at every item.
+- Zoom depth ends where binary64 does (about 5·10⁻¹⁵ units per pixel); pages say so.
+
+## 5. SPARK-readiness
+
+Code is written SPARK-friendly from the start: no access types, no exceptions, no hidden state in
+the core (only `Host_API` owns the page state behind the integer interface), contracts and ranged
+subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until features freeze
+(D-008, Robert 2026-11-29). Proof comes in item 9.
+
+## 6. Pages and layout
+
+- `docs/index.html`: the hub, one card per step, the reference list.
+- `docs/<step>/index.html`: one self-contained page per step (Ada as base64 wasm inline), each with
+  the same stamp and its own `version.txt`; step 1 is `docs/pi/`.
+- GitHub Pages serves `main` `/docs`. Each deploy is two commits: sources, then built pages.
+- Shared shell (`web/shell.*`): flags, sound, reduced motion, stamp, version banner from the raw
+  origin, Debug button and F9 light report with a crash notice after reload.
+
+## 7. Testing
+
+- `make test`: version check, warning-free build (`-gnatwe`), smoke test calling every core unit
+  with contracts on (D-027), static runtime check. CI runs it on GNAT 12.3 and 14.
+- `tests/determinism.sh`: native vs wasm output identical.
+- `tools/smoke_web.py`: Chromium, Firefox, WebKit at 390 × 844 and 320 × 640 (touch, DPR 3) and
+  1280 × 800: console clean, stamp, no sideways scroll, 44 px buttons, drag/pinch/double tap,
+  languages, sound, report download, wasm served as `application/wasm` and as
+  `application/octet-stream`, reduced motion.
+
+## 8. Items
+
+1. Skeleton + Polygon_Pi + touch page (v0.1) — landed, see section 10.
+2. Fourier epicycles: own Sin/Cos; sample the lemniscate (2,048 points), DFT, the largest 401
+   terms; slider for number of circles, drag to scrub, play/pause. v0.2.
+3. Lissajous: whole-number a:b closes (period from gcd); detune slider, "not closed after N turns". v0.3.
+4. Collatz: `Unsigned_64` orbits with an overflow precondition, steps, peak, 4-2-1 detection;
+   27 → 111 steps, peak 9,232; stopping-time chart, tap a bar for its orbit. v0.4.
+5. Mandelbrot: escape time into a fixed buffer, pinch zoom and pan, honest depth limit. v0.5.
+6. Riemann sphere: plane ↔ sphere, Mandelbrot per sphere vertex, drag to rotate, zoom-out animation. v0.6.
+7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
+8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
+9. Freeze, then SPARK Stone → Silver, `proof/gnatprove.out`, Robert-run pending until his FSF 15.0 run. v1.0.
+
+## 9. Decided 2026-11-29 (Robert)
+
+- Repo `RobertBoettcherSF/ada-iterative-topology`, public, MIT.
+- One separate page per item; a hub at the site root links them.
+- 64-bit floats with a native/wasm match test (not fixed point everywhere).
+- Item 8 physics toys stay in.
+- SPARK-ready code from the start, `SPARK_Mode` off, Plain Ada and smoke tests only for now.
+- Mobile first: 320 px and up, drag, pinch, double tap, 44 px buttons.
+- Go on item 1 as planned: "OK" (22:09 Berlin).
+
+## 10. Item 1 as landed (v0.1, 2026-11-29)
+
+**Kernel.** `Polygon_Pi.Build` starts from the hexagon (inside 3, outside 2√3) and doubles 17
+times with the Borchardt–Pfaff form of Archimedes' rule, free of cancellation:
+`Outer' = 2·Outer·Inner / (Outer + Inner)`, `Inner' = Sqrt (Outer'·Inner)`. Its postcondition
+states that every row brackets π and that both bounds tighten. Agreed digits: the common leading
+digits of `floor (bound · 10¹⁵)`, which are π's digits because π lies between the bounds.
+Results: 96 sides give 3.14103 < π < 3.14271 (inside Archimedes' 3 10/71 and 3 1/7);
+786,432 sides give 3.141592653581438 < π < 3.141592653606505, 10 agreed digits.
+
+**Geometry without trigonometry.** Every central angle is 60°/2^L. `Make_Angles` builds cos and
+sin for L = 0 .. 32 by half-angle square roots; `Vertex` composes at most 32 rotations from the
+binary digits of the index; `Nearest_Index` finds the corner facing a direction by bisection with
+cross products. `Polygon_View.Trace` draws only corners that can be on screen, clips segments
+(Liang–Barsky) into integer pixels, and when more than 4,096 corners are visible draws every
+k-th one and reports the bound on the error (under 0.001 px at full view of 786,432 sides). The
+circle is drawn as the coarsest polygon whose sag is under ¼ px. "Zoom to an edge" brings the
+inner edge, the circle and the outer corner of the 786,432-gon onto one phone screen
+(zoom ≈ 2^36).
+
+**Interface.** `Host_API`: `it_init`, `it_abi_version` (1), `it_version_major/minor`,
+`pp_levels`, `pp_sides`, `pp_agreed`, `pp_chunk` (digit groups), `pp_set_size`, `pp_set_level`,
+`pp_level`, `pp_pan`, `pp_zoom`, `pp_reset`, `pp_zoom_edge`, `pp_zoom_step`, `pp_trace`,
+`pp_seg`, `pp_stride`, `pp_error_mpx`, `pp_trace_level`. Bad arguments return -1 or are ignored.
+
+**Page** `docs/pi/`: canvas with drag, pinch, wheel and double tap; −/+ and a slider over the 18
+levels; "Zoom to an edge", "Whole circle"; live bounds with the agreed digits highlighted; the
+18-row table (tap a row); formulas fold; flags, Sound, Debug/F9 report, stamp.
+
+**Native runner** `bin/it`: `--version`, `pi` (the table), `raw` (determinism report).
+
+## 11. Planned package specs (items 2–8)
+
+Sketches only; each is refined in its item's plan.
+
+```ada
+with Real_Math; use Real_Math;
+package Epicycles is
+   Samples : constant := 2_048;  Max_Terms : constant := 401;
+   subtype Term_Index is Positive range 1 .. Max_Terms;
+   type Term is record Frequency : Integer range -1_024 .. 1_023; Amplitude, Phase : Real; end record;
+   type Term_Array is array (Term_Index) of Term;
+   type Path is array (0 .. Samples - 1) of Real_Math.Real;   -- X and Y kept as two Paths
+   procedure Infinity_Path (X, Y : out Path);                   -- lemniscate of Bernoulli
+   procedure Transform (X, Y : Path; Terms : out Term_Array)
+     with Post => (for all I in 2 .. Max_Terms => Terms (I).Amplitude <= Terms (I - 1).Amplitude);
+   procedure Tip (Terms : Term_Array; Used : Term_Index; T : Real; X, Y : out Real) with Pre => T in 0.0 .. 1.0;
+end Epicycles;
+
+with Real_Math; use Real_Math;
+package Lissajous is
+   subtype Ratio_Part is Positive range 1 .. 64;
+   function Gcd (A, B : Positive) return Positive with Post => A mod Gcd'Result = 0 and B mod Gcd'Result = 0;
+   --  x = sin (A t + phase), y = sin (B t) repeats after t = 2 pi / Gcd (A, B): it always closes
+   function Period_Divisor (A, B : Ratio_Part) return Positive
+     with Post => Period_Divisor'Result = Gcd (A, B);
+   procedure Point_At (A, B : Ratio_Part; Detune_Milli : Integer; Phase, T : Real; X, Y : out Real)
+     with Pre => Detune_Milli in -1_000 .. 1_000, Post => X in -1.0 .. 1.0 and Y in -1.0 .. 1.0;
+end Lissajous;
+
+with Interfaces; use Interfaces;
+package Collatz is
+   Limit : constant Unsigned_64 := (Unsigned_64'Last - 1) / 3;
+   subtype Value is Unsigned_64 range 1 .. Unsigned_64'Last;
+   function Next (N : Value) return Value
+     with Pre => N mod 2 = 0 or else N <= Limit,
+          Post => (if N mod 2 = 0 then Next'Result = N / 2 else Next'Result = 3 * N + 1);
+   type Orbit_Stats is record Steps : Natural; Peak : Value; Overflowed : Boolean; end record;
+   function Stats (Start : Value; Max_Steps : Positive) return Orbit_Stats
+     with Post => Stats'Result.Peak >= Start;                 -- smoke: Stats (27, ...) = (111, 9_232, False)
+   function In_Trivial_Cycle (N : Value) return Boolean is (N in 1 | 2 | 4);
+   Max_Start : constant := 100_000;
+   type Stopping_Times is array (1 .. Max_Start) of Natural;
+   procedure Fill_Stopping_Times (T : out Stopping_Times);
+end Collatz;
+
+with Real_Math; use Real_Math; with Interfaces; use Interfaces;
+package Mandelbrot is
+   Max_W : constant := 1_024;  Max_H : constant := 1_024;
+   subtype Iter is Natural range 0 .. 100_000;
+   type Viewport is record Centre_X, Centre_Y, Pixel : Real; W : Positive range 1 .. Max_W; H : Positive range 1 .. Max_H; end record;
+   function Escape (Cx, Cy : Real; Max_Iter : Iter) return Iter
+     with Post => Escape'Result <= Max_Iter;                   -- Max_Iter = inside
+   type Buffer is array (0 .. Max_W * Max_H - 1) of Iter;
+   procedure Render (V : Viewport; Max_Iter : Iter; B : in out Buffer) with Pre => V.Pixel >= 1.0E-13;
+   function Zoom (V : Viewport; Px, Py : Natural; Factor_Milli : Positive) return Viewport
+     with Pre => Px < V.W and Py < V.H;
+end Mandelbrot;
+
+with Real_Math; use Real_Math;
+package Stereographic is
+   type Plane_Point is record X, Y : Real; end record;
+   type Sphere_Point is record X, Y, Z : Real; end record;   -- unit sphere, north pole (0,0,1) = infinity
+   function To_Sphere (P : Plane_Point) return Sphere_Point
+     with Post => abs (To_Sphere'Result.X**2 + To_Sphere'Result.Y**2 + To_Sphere'Result.Z**2 - 1.0) < 1.0E-12
+                  and To_Sphere'Result.Z < 1.0;
+   function To_Plane (S : Sphere_Point) return Plane_Point with Pre => S.Z < 1.0 - 1.0E-12;
+   function Is_North_Pole (S : Sphere_Point) return Boolean;
+   type Rotation is record Yaw, Pitch : Real; end record;
+   procedure Project_To_Screen (S : Sphere_Point; R : Rotation; Scale : Real; Px, Py : out Integer; Visible : out Boolean);
+end Stereographic;
+
+with Real_Math; use Real_Math; with Stereographic;
+package Hopf_Fibration is
+   type Quaternion is record W, X, Y, Z : Real; end record;
+   function Norm2 (Q : Quaternion) return Real is (Q.W**2 + Q.X**2 + Q.Y**2 + Q.Z**2);
+   function "*" (A, B : Quaternion) return Quaternion;
+   function Hopf_Map (Q : Quaternion) return Stereographic.Sphere_Point          -- S^3 -> S^2
+     with Pre => abs (Norm2 (Q) - 1.0) < 1.0E-9;
+   Fibre_Points : constant := 256;
+   type Fibre is array (0 .. Fibre_Points - 1) of Quaternion;
+   procedure Fibre_Over (Base : Stereographic.Sphere_Point; F : out Fibre)
+     with Post => (for all I in F'Range => abs (Norm2 (F (I)) - 1.0) < 1.0E-9);
+   type Plane_4D is (WX, WY, WZ, XY, XZ, YZ);
+   function Rotate (Q : Quaternion; P : Plane_4D; Angle : Real) return Quaternion
+     with Post => abs (Norm2 (Rotate'Result) - Norm2 (Q)) < 1.0E-9;
+   procedure To_R3 (Q : Quaternion; X, Y, Z : out Real) with Pre => Q.W < 1.0 - 1.0E-12;  -- stereographic S^3 -> R^3
+end Hopf_Fibration;
+
+-- item 8 (kept, Robert 2026-11-29): Conformal_Toys: Penrose_Coordinates (T, R) -> (U, V) via Atan; Double_Slit_Intensity
+-- (Y, Slit_Gap, Wavelength, Which_Path : Boolean) return Real range 0.0 .. 4.0.
+
+```

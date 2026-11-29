@@ -1,0 +1,6 @@
+obj/
+bin/
+zips/
+test-shots/
+results.txt
+__pycache__/

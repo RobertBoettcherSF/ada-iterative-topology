@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="The mathematical arc of The Point at Infinity, step by step, in Plain Ada and WebAssembly.">
+<title>ada-iterative-topology — The Point at Infinity in Plain Ada</title>
+<style>
+/*@shell.css*/
+.steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
+.steps li { background: var(--panel); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: 36px 1fr; gap: 4px 10px; }
+.steps .n { grid-row: span 2; font-size: 1.4rem; font-weight: 700; color: var(--accent); text-align: center; }
+.steps .name { font-weight: 600; }
+.steps .what { color: var(--dim); font-size: .92rem; }
+.steps a.go { grid-column: 2; justify-self: start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; background: #24304a; border: 1px solid #3a4766; text-decoration: none; margin-top: 4px; }
+.soon { grid-column: 2; font-size: .85rem; color: var(--dim); }
+.refs { columns: 2 200px; font-size: .9rem; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <ol class="steps" id="steps"></ol>
+  <details>
+    <summary data-t="refsTitle"></summary>
+    <p data-t="refsNote"></p>
+    <ul class="refs">
+      <li><a href="https://en.wikipedia.org/wiki/Approximations_of_pi">Approximations of π</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Method_of_exhaustion">Method of exhaustion</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Fourier_series">Fourier series</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Deferent_and_epicycle">Epicycle</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Lissajous_curve">Lissajous curve</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Halting_problem">Halting problem</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Collatz_conjecture">Collatz conjecture</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Mandelbrot_set">Mandelbrot set</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Stereographic_projection">Stereographic projection</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Riemann_sphere">Riemann sphere</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Projectively_extended_real_line">Projectively extended real line</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Hopf_fibration">Hopf fibration</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Penrose_diagram">Penrose diagram</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Conformal_cyclic_cosmology">Conformal cyclic cosmology</a></li>
+    </ul>
+  </details>
+</main>
+<footer>
+  <p><a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-t="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const STEP_KEYS = ["s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8"];
+const PAGE = { id: "hub", path: "", strings: {
+  "en-GB": {
+    title: "The Point at Infinity · in Plain Ada",
+    lead: "Eight small, touchable experiments that follow the mathematical arc of the Manim video “The Point at Infinity”: from Archimedes squeezing π to the Hopf fibration. One page per step; the maths runs in Plain Ada compiled to WebAssembly.",
+    open: "Open", soon: "Coming in a later step",
+    s1: "Archimedes' π|Polygons inside and outside a circle, doubled 17 times to 786,432 sides.",
+    s2: "Fourier epicycles|401 turning circles draw the infinity sign.",
+    s3: "Lissajous curves|A whole-number ratio closes the curve; detune it and it never closes.",
+    s4: "Collatz|27 climbs to 9,232 before falling into 4 → 2 → 1.",
+    s5: "Mandelbrot|Escape-time picture with pinch zoom, down to where 64-bit numbers end.",
+    s6: "Riemann sphere|Stereographic projection: the plane wrapped onto a sphere, infinity at the north pole.",
+    s7: "Hopf fibration|Circles of the 3-sphere, turned through four dimensions.",
+    s8: "Physics toys|Penrose diagram and conformal cyclic cosmology; double slit and delayed choice.",
+    refsTitle: "Background reading (Wikipedia)", refsNote: "Paraphrased in our pages, never copied.",
+    credit: "Inspired by the Manim video “The Point at Infinity”. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "The Point at Infinity · in Plain Ada",
+    lead: "Acht kleine Experimente zum Anfassen entlang des mathematischen Bogens aus dem Manim-Video „The Point at Infinity“: von Archimedes, der π einschnürt, bis zur Hopf-Faserung. Eine Seite pro Schritt; die Mathematik läuft in Plain Ada, übersetzt nach WebAssembly.",
+    open: "Öffnen", soon: "Kommt in einem späteren Schritt",
+    s1: "Archimedes' π|Vielecke in und um einen Kreis, 17-mal verdoppelt bis 786.432 Ecken.",
+    s2: "Fourier-Epizyklen|401 kreisende Kreise zeichnen das Unendlichzeichen.",
+    s3: "Lissajous-Figuren|Ein ganzzahliges Verhältnis schließt die Kurve; verstimmt schließt sie sich nie.",
+    s4: "Collatz|27 steigt bis 9.232, bevor es in 4 → 2 → 1 fällt.",
+    s5: "Mandelbrot|Fluchtzeit-Bild mit Zwei-Finger-Zoom bis an die Grenze der 64-Bit-Zahlen.",
+    s6: "Riemannsche Zahlenkugel|Stereografische Projektion: die Ebene um eine Kugel gelegt, unendlich am Nordpol.",
+    s7: "Hopf-Faserung|Kreise der 3-Sphäre, durch vier Dimensionen gedreht.",
+    s8: "Physik-Spielzeuge|Penrose-Diagramm und konforme zyklische Kosmologie; Doppelspalt und verzögerte Wahl.",
+    refsTitle: "Zum Weiterlesen (Wikipedia)", refsNote: "Auf unseren Seiten sinngemäß wiedergegeben, nie kopiert.",
+    credit: "Angeregt durch das Manim-Video „The Point at Infinity“. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "The Point at Infinity · en Plain Ada",
+    lead: "Ocho pequeños experimentos táctiles que siguen el arco matemático del vídeo de Manim «The Point at Infinity»: de Arquímedes acotando π a la fibración de Hopf. Una página por paso; las matemáticas corren en Plain Ada compilado a WebAssembly.",
+    open: "Abrir", soon: "Llegará en un paso posterior",
+    s1: "El π de Arquímedes|Polígonos dentro y fuera de un círculo, duplicados 17 veces hasta 786.432 lados.",
+    s2: "Epiciclos de Fourier|401 círculos girando dibujan el signo de infinito.",
+    s3: "Curvas de Lissajous|Una razón entera cierra la curva; desafinada, nunca se cierra.",
+    s4: "Collatz|27 sube hasta 9.232 antes de caer en 4 → 2 → 1.",
+    s5: "Mandelbrot|Imagen de tiempo de escape con zoom de pellizco, hasta el límite de los números de 64 bits.",
+    s6: "Esfera de Riemann|Proyección estereográfica: el plano envuelto en una esfera, el infinito en el polo norte.",
+    s7: "Fibración de Hopf|Círculos de la 3-esfera, girados a través de cuatro dimensiones.",
+    s8: "Juguetes de física|Diagrama de Penrose y cosmología cíclica conforme; doble rendija y elección retardada.",
+    refsTitle: "Lecturas de fondo (Wikipedia)", refsNote: "Parafraseadas en nuestras páginas, nunca copiadas.",
+    credit: "Inspirado en el vídeo de Manim «The Point at Infinity». Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "The Point at Infinity · en Plain Ada",
+    lead: "Huit petites expériences tactiles qui suivent l’arc mathématique de la vidéo Manim « The Point at Infinity » : d’Archimède encadrant π jusqu’à la fibration de Hopf. Une page par étape ; les maths tournent en Plain Ada compilé en WebAssembly.",
+    open: "Ouvrir", soon: "Prévu pour une étape ultérieure",
+    s1: "Le π d’Archimède|Polygones dans et autour d’un cercle, doublés 17 fois jusqu’à 786 432 côtés.",
+    s2: "Épicycles de Fourier|401 cercles tournants dessinent le signe infini.",
+    s3: "Courbes de Lissajous|Un rapport entier ferme la courbe ; désaccordée, elle ne se ferme jamais.",
+    s4: "Collatz|27 monte jusqu’à 9 232 avant de tomber dans 4 → 2 → 1.",
+    s5: "Mandelbrot|Image en temps d’échappement avec zoom à deux doigts, jusqu’à la limite des nombres 64 bits.",
+    s6: "Sphère de Riemann|Projection stéréographique : le plan enroulé sur une sphère, l’infini au pôle nord.",
+    s7: "Fibration de Hopf|Cercles de la 3-sphère, tournés à travers quatre dimensions.",
+    s8: "Jouets de physique|Diagramme de Penrose et cosmologie cyclique conforme ; fentes de Young et choix retardé.",
+    refsTitle: "Pour aller plus loin (Wikipédia)", refsNote: "Paraphrasé dans nos pages, jamais copié.",
+    credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, onLang() {
+  const ol = document.getElementById("steps");
+  ol.innerHTML = "";
+  STEP_KEYS.forEach((k, i) => {
+    const [name, what] = t(k).split("|");
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="name"></span><span class="what"></span>';
+    li.querySelector(".name").textContent = name;
+    li.querySelector(".what").textContent = what;
+    if (i === 0) { const a = document.createElement("a"); a.className = "go"; a.href = "pi/"; a.textContent = t("open") + " →"; li.appendChild(a); }
+    else { const s = document.createElement("span"); s.className = "soon"; s.textContent = t("soon"); li.appendChild(s); }
+    ol.appendChild(li);
+  });
+}, settings: () => ({}) };
+</script>
+<script>
+/*@shell.js*/
+applyLang();
+document.addEventListener("click", (e) => { if (e.target.closest("a.go")) blip(523); });
+</script>
+</body>
+</html>

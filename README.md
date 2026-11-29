@@ -1,0 +1,88 @@
+# ada-iterative-topology
+
+The mathematical arc of the Manim video *The Point at Infinity*, built step by step: one small,
+touchable experiment per step, with the maths in **Plain Ada** compiled to WebAssembly.
+
+- Live: https://robertboettchersf.github.io/ada-iterative-topology/ (hub) ·
+  step 1: https://robertboettchersf.github.io/ada-iterative-topology/pi/
+- Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md) · web-safe checklist: [docs/WEB_SAFE.md](docs/WEB_SAFE.md)
+
+| Step | Page | Status |
+| --- | --- | --- |
+| 1 Archimedes' π (hexagon doubled to 786,432 sides) | `docs/pi/` | v0.1 |
+| 2 Fourier epicycles · 3 Lissajous · 4 Collatz · 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
+
+## Commands
+
+Robert's laptop (Linux Mint, GNAT 12.3 and gprbuild in `/usr/bin`), from a fresh clone:
+
+```
+make test
+```
+
+That builds the `it` runner with warnings as errors, runs the smoke test (every core unit with
+contracts on), prints the table's last rows and checks that the GNAT runtime is linked statically.
+
+```
+./bin/it pi
+```
+
+Prints Archimedes' table: 18 rows from 6 to 786,432 sides.
+
+Optional, bot side or wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
+(never downloaded by these scripts):
+
+```
+./build.sh
+./tests/determinism.sh
+python3 tools/smoke_web.py
+```
+
+`build.sh` writes `docs/index.html`, `docs/pi/index.html` and both `version.txt` files.
+`determinism.sh` checks that the native and WebAssembly builds print identical numbers.
+`smoke_web.py` drives both pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
+sizes (touch: drag, pinch, double tap) and at 1280 px.
+
+If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
+
+## Local zip
+
+`make zip` writes `zips/ada-iterative-topology-v0.1.zip`, which unpacks to
+`ada-iterative-topology-v0.1/`. Then, one command per step:
+
+```
+cd ada-iterative-topology-v0.1
+```
+
+```
+make test > results.txt 2>&1
+```
+
+```
+./bin/it pi >> results.txt
+```
+
+Upload `results.txt`.
+
+## Layout
+
+```
+src/core/   Plain Ada core, web-safe (no heap, tasking, exceptions or I/O)
+            iterative_topology.ads  version
+            real_math.*             Newton square root, Floor (no Elementary_Functions)
+            polygon_pi.*            Archimedes' doubling, half-angle geometry
+            polygon_view.*          view, zoom, traced and clipped screen segments
+            host_api.*              integer-only WebAssembly exports (it_*, pp_*)
+src/cli/    it_cli.adb, raw_report.*  native runner (Text_IO allowed)
+tests/      smoke.adb, tests.gpr, determinism.sh, wasm_raw.js, check_version.sh
+web/        page templates and the shared shell (languages, sound, Debug/F9 report)
+tools/      embed.py, smoke_web.py, make-zip.sh
+docs/       DESIGN.md, WEB_SAFE.md, built pages (GitHub Pages from main /docs)
+```
+
+## Credit and AI use
+
+The sequence of ideas follows the Manim video *The Point at Infinity*; no frames, narration or
+code from it are used. Background reading is cited from Wikipedia (see `docs/DESIGN.md`) and
+paraphrased. All code and text here were written by an AI coding bot (Grok Bot) for Robert
+Boettcher, step by step on his Go. MIT licence.

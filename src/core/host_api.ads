@@ -1,0 +1,63 @@
+--  Integer-only interface for the JavaScript host (D-004). The page calls
+--  these WebAssembly exports; every real number crosses as an integer
+--  (pixels, or decimal digit groups). Out-of-range arguments return -1 or
+--  are ignored: the wasm build has no exceptions (D-027), the native smoke
+--  test runs the same code with contracts on.
+--
+--  Host_API owns the one page state record (angle table, pi table, view).
+--  WebAssembly has no elaboration, so it_init fills it before anything else.
+package Host_API is
+
+   function ABI_Version return Integer
+     with Export, Convention => C, External_Name => "it_abi_version";
+   function Version_Major return Integer
+     with Export, Convention => C, External_Name => "it_version_major";
+   function Version_Minor return Integer
+     with Export, Convention => C, External_Name => "it_version_minor";
+   procedure Init
+     with Export, Convention => C, External_Name => "it_init";
+
+   --  The table: rows 0 .. pp_levels - 1.
+   function PP_Levels return Integer
+     with Export, Convention => C, External_Name => "pp_levels";
+   function PP_Sides (K : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_sides";
+   function PP_Agreed (K : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_agreed";
+   --  Which: 0 inner, 1 outer. Chunk 0: the integer digit (3); chunks 1 .. 3:
+   --  five decimals each, so the value shows with 15 decimals.
+   function PP_Chunk (K, Which, Chunk : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_chunk";
+
+   --  View and touch.
+   procedure PP_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "pp_set_size";
+   procedure PP_Set_Level (K : Integer)
+     with Export, Convention => C, External_Name => "pp_set_level";
+   function PP_Level return Integer
+     with Export, Convention => C, External_Name => "pp_level";
+   procedure PP_Pan (Dx, Dy : Integer)
+     with Export, Convention => C, External_Name => "pp_pan";
+   procedure PP_Zoom (Px, Py, D : Integer)
+     with Export, Convention => C, External_Name => "pp_zoom";
+   procedure PP_Reset
+     with Export, Convention => C, External_Name => "pp_reset";
+   procedure PP_Zoom_Edge
+     with Export, Convention => C, External_Name => "pp_zoom_edge";
+   function PP_Zoom_Step return Integer
+     with Export, Convention => C, External_Name => "pp_zoom_step";
+
+   --  Trace a shape (0 circle, 1 inner, 2 outer); returns the segment count.
+   function PP_Trace (Shape : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_trace";
+   --  Field 0 .. 3: x1, y1, x2, y2 of segment I (1-based) of the last trace.
+   function PP_Seg (I, Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_seg";
+   function PP_Stride return Integer
+     with Export, Convention => C, External_Name => "pp_stride";
+   function PP_Error_Mpx return Integer
+     with Export, Convention => C, External_Name => "pp_error_mpx";
+   function PP_Trace_Level return Integer
+     with Export, Convention => C, External_Name => "pp_trace_level";
+
+end Host_API;

@@ -1,0 +1,38 @@
+--  Native build: the core plus the `it` runner. Contracts on (D-003),
+--  warning-free on GNAT 12.3 and 14 (D-012), static GNAT runtime (D-002).
+--  MODE=test adds -gnatwe (D-015).
+project Ada_Iterative_Topology is
+
+   for Source_Dirs use ("src/core", "src/cli");
+   for Object_Dir use "obj/native";
+   for Exec_Dir use "bin";
+   for Main use ("it_cli.adb");
+
+   type Mode_Kind is ("dev", "test");
+   Mode : Mode_Kind := External ("MODE", "dev");
+
+   package Compiler is
+      for Driver ("Ada") use External ("ADA_DRIVER", "gcc");
+      case Mode is
+         when "dev" =>
+            for Default_Switches ("Ada") use
+              ("-gnat2022", "-gnata", "-gnatwa", "-g", "-O1");
+         when "test" =>
+            for Default_Switches ("Ada") use
+              ("-gnat2022", "-gnata", "-gnatwa", "-gnatwe", "-g", "-O1");
+      end case;
+   end Compiler;
+
+   package Builder is
+      for Executable ("it_cli.adb") use "it";
+   end Builder;
+
+   package Binder is
+      for Default_Switches ("Ada") use ("-static", "-Es");
+   end Binder;
+
+   package Linker is
+      for Default_Switches ("Ada") use ("-static");
+   end Linker;
+
+end Ada_Iterative_Topology;

@@ -216,4 +216,19 @@ package body Polygon_View is
       end;
    end Trace;
 
+   procedure Edge_Mark (A : Angle_Table; V : View; K : Level;
+                        X, Y : out Screen_Coord; Visible : out Boolean) is
+      S  : constant Real := Scale (V);
+      Px : constant Real := Real (V.W) / 2.0 + (A (K + 1).C - V.Cx) * S;
+      Py : constant Real := Real (V.H) / 2.0 - (A (K + 1).S - V.Cy) * S;
+
+      function Pin (Z : Real) return Screen_Coord is
+        (Screen_Coord (Floor ((if Z < -20_000.0 then -20_000.0
+                               elsif Z > 20_000.0 then 20_000.0 else Z) + 0.5)));
+   begin
+      Visible := Px >= 0.0 and then Px <= Real (V.W) and then Py >= 0.0 and then Py <= Real (V.H);
+      X := Pin (Px);
+      Y := Pin (Py);
+   end Edge_Mark;
+
 end Polygon_View;

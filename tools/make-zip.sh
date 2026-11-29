@@ -8,13 +8,13 @@ ROOT=$(cd -- "$(dirname "$0")/.." && pwd)
 VERSION=$(tr -d '[:space:]' < "$ROOT/VERSION")
 
 case $VERSION in
-  *[!0-9.]*|.*|*.|*..*|*.*.*|"")
-    echo "VERSION must be X.Y (found $VERSION)" >&2
+  *[!0-9.]*|.*|*.|*..*|*.*.*.*|"")
+    echo "VERSION must be X.Y or X.Y.Z (found $VERSION)" >&2
     exit 1
     ;;
   *.*) ;;
   *)
-    echo "VERSION must be X.Y (found $VERSION)" >&2
+    echo "VERSION must be X.Y or X.Y.Z (found $VERSION)" >&2
     exit 1
     ;;
 esac

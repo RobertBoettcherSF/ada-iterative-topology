@@ -73,6 +73,14 @@ package Polygon_Pi with Pure is
                      and then Make_Angles'Result (L).C >= 0.5
                      and then Make_Angles'Result (L).S > 0.0);
 
+   --  Gap between the polygons, as a fraction of the radius: from the
+   --  middle of an inner edge (radius cos (theta/2)) out to the outer corner
+   --  (radius 1 / cos (theta/2)), i.e. 1/c - c = s**2 / c, free of
+   --  cancellation. Each doubling shrinks it about four times.
+   function Edge_Gap (A : Angle_Table; K : Level) return Real is
+     (A (K + 1).S ** 2 / A (K + 1).C)
+     with Post => Edge_Gap'Result > 0.0 and then Edge_Gap'Result < 0.3;
+
    type Point is record
       X, Y : Real;
    end record;

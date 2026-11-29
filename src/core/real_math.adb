@@ -38,4 +38,27 @@ package body Real_Math is
       return T;
    end Floor;
 
+   procedure To_Scientific (X : Real; Mantissa : out Mantissa_3; Exponent : out Integer) is
+      Y : Real := X;
+      E : Integer := 0;
+      M : Interfaces.Integer_64;
+      use type Interfaces.Integer_64;
+   begin
+      while Y >= 10.0 and then E < 30 loop
+         Y := Y / 10.0;
+         E := E + 1;
+      end loop;
+      while Y < 1.0 and then E > -31 loop
+         Y := Y * 10.0;
+         E := E - 1;
+      end loop;
+      M := Floor (Y * 100.0 + 0.5);
+      if M >= 1000 then                --  9.995 rounds up to 10.0
+         M := 100;
+         E := E + 1;
+      end if;
+      Mantissa := Mantissa_3 (Interfaces.Integer_64'Max (100, Interfaces.Integer_64'Min (999, M)));
+      Exponent := Integer'Max (-31, Integer'Min (30, E));
+   end To_Scientific;
+
 end Real_Math;

@@ -73,4 +73,9 @@ package Polygon_View with Pure is
      with Post => R.Stride >= 1
                   and then (if Which /= Circle then R.Level = K);
 
+   --  Where the magnifier looks: the middle of edge 0 of level K on the
+   --  circle, in screen pixels of view V (clamped; Visible if on screen).
+   procedure Edge_Mark (A : Angle_Table; V : View; K : Level;
+                        X, Y : out Screen_Coord; Visible : out Boolean);
+
 end Polygon_View;

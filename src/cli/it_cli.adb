@@ -41,7 +41,8 @@ begin
    Init;
    if Argument (1) = "--version" then
       Put_Line ("ada-iterative-topology v" & Img (Iterative_Topology.Version_Major)
-                & "." & Img (Iterative_Topology.Version_Minor));
+                & "." & Img (Iterative_Topology.Version_Minor)
+                & "." & Img (Iterative_Topology.Version_Patch));
    elsif Argument (1) = "pi" then
       Put_Line ("Archimedes: polygons inside and outside a circle of radius 1");
       Put_Line ("level      sides  inside (n sin pi/n)  outside (n tan pi/n)  agreed digits");

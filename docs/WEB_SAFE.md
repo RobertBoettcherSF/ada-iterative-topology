@@ -1,7 +1,7 @@
 # Web-safe Ada subset: checklist for the core
 
 Template from `ada-bot-brain` (`PRACTICES.md`, "Web-safe Ada subset"), ticked for
-ada-iterative-topology at **v0.1**. The core is everything in `src/core/`. The native runner
+ada-iterative-topology at **v0.1.1**. The core is everything in `src/core/`. The native runner
 (`src/cli/`) and the tests are not bound by this list.
 
 - [x] No tasking
@@ -13,17 +13,18 @@ ada-iterative-topology at **v0.1**. The core is everything in `src/core/`. The n
 - [x] Fixed-size arrays and records only
 - [x] No access types, and no `Unchecked_Conversion`
 - [x] Contracts and ranged subtypes on quantities (`Level`, `Side_Count`, `Geo_Level`,
-      `Vertex_Index`, `Zoom_Step`, `Pixels`, `Screen_Coord`; `Pre`/`Post` on `Sqrt`, `Floor`,
+      `Vertex_Index`, `Zoom_Step`, `Pixels`, `Screen_Coord`, `Mantissa_3`, `Shrink`, `Millihertz`; `Pre`/`Post` on `Sqrt`, `Floor`,
       `Build` (every row brackets pi, bounds tighten), `Make_Angles`, `Vertex`, `Nearest_Index`,
-      `Pan`, `Zoom_At`, `Zoom_To_Edge`, `Trace`)
+      `Pan`, `Zoom_At`, `Zoom_To_Edge`, `Trace`, `Edge_Gap`, `To_Scientific` and the `Pi_Sound`
+      note, beat and drone functions)
 - [x] Functions have no side effects; state is passed in. The one owner of state is `Host_API`
-      (angle table, pi table, view, last trace) behind the integer interface; WebAssembly has no
+      (angle table, pi table, main and magnifier views, last trace) behind the integer interface; WebAssembly has no
       elaboration, so `it_init` fills it.
 - [x] Native and wasm results must match: Robert chose IEEE binary64 (2026-11-29) instead of
       fixed point, using only `+ - * /`, our own Newton square root and our own `Floor`; no
       `Math.random` or wall clock in the maths. `tests/determinism.sh` compares the native
-      (`-gnata`) and wasm (`-gnatp`) output digit for digit (54 lines at v0.1: table and
-      12 traced views).
+      (`-gnata`) and wasm (`-gnatp`) output digit for digit (58 lines at v0.1.1: table with
+      notes and beats, traced views, magnifier traces and gaps).
 - [x] English identifiers
 
 Wasm maths pitfalls from the brain: no `Elementary_Functions`, no `Float'Floor`, and

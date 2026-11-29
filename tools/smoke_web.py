@@ -22,6 +22,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 
@@ -105,13 +106,14 @@ def report(page, tag, via_key):
     data = json.load(open(path, encoding="utf-8"))
     for key in ("schema", "stamp", "settings", "fps", "errors", "environment"):
         check(key in data, tag + ": report has " + key)
-    check(data.get("stamp") == STAMP and STAMP.replace(" ", "_") in dl.value.suggested_filename,
+    check(data.get("stamp") == STAMP and re.sub(r"[^A-Za-z0-9.-]+", "_", STAMP) in dl.value.suggested_filename,
           tag + ": report stamp in body and file name")
     check(data.get("errors") == [], tag + ": report shows no errors " + json.dumps(data.get("errors"))[:200])
     return data
 
 
 def run(pw, browser_name, base):
+    os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
     for w, h in VIEWPORTS:
         phone = w < 600
@@ -129,9 +131,19 @@ def run(pw, browser_name, base):
         page.goto(base + "/docs/index.html")
         page.wait_for_selector("#steps li")
         common(page, tag + " hub")
+        # audio: a tap anywhere resumes the AudioContext (iPhone rule)
+        page.locator("p.lead").click()
+        try:
+            page.wait_for_function("window.AUDIO && AUDIO.ctx && AUDIO.ctx.state === 'running'", timeout=5000)
+            running = True
+        except Exception:
+            running = False
+        check(running, tag + " hub: AudioContext running after a tap (" + str(page.evaluate("AUDIO.ctx && AUDIO.ctx.state")) + ")")
         check(page.locator("#steps li").count() == 8, tag + " hub: 8 steps")
         page.locator(".flag[data-lang=de]").click()
         check("Öffnen" in page.locator("a.go").inner_text(), tag + " hub: German labels")
+        page.wait_for_timeout(100)
+        check(page.evaluate("AUDIO.last") == "chime:de", tag + " hub: flag plays the German chime")
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
@@ -146,6 +158,12 @@ def run(pw, browser_name, base):
         check(page.locator("#sides").inner_text() == "6 sides", tag + " pi: 6 sides label")
         page.locator("#plus").click()
         check(page.evaluate("IT.e.pp_level()") == 1, tag + " pi: + doubles")
+        try:   # headless Firefox opens its audio device ~2 s late; the note waits for it
+            page.wait_for_function("AUDIO.last === 'note:1'", timeout=6000)
+        except Exception:
+            pass
+        check(page.evaluate("AUDIO.last") == "note:1" and page.evaluate("Math.round(IT.lastNote.f)") == 220,
+              tag + " pi: doubling plays the next pentatonic note (A3)")
         page.locator("#minus").click()
         check(page.evaluate("IT.e.pp_level()") == 0, tag + " pi: − halves")
         page.locator("#level").fill("17")
@@ -153,6 +171,16 @@ def run(pw, browser_name, base):
         check(page.evaluate("IT.e.pp_level()") == 17, tag + " pi: slider to 17")
         check("786,432" in page.locator("#sides").inner_text(), tag + " pi: 786,432 sides")
         check(page.locator("#vin b").inner_text() == "3.141592653", tag + " pi: 10 agreed digits highlighted")
+        # magnifier: visible, three distinct curves at 786,432 sides
+        page.wait_for_timeout(150)
+        box = page.locator("#mag").bounding_box()
+        mag = page.evaluate("IT.mag")
+        mx = mag["meanX"]
+        check(box and box["width"] >= 100 and box["height"] >= 100, tag + " pi: magnifier visible " + str(box))
+        check(min(mag["counts"]) >= 1 and mx[1] + 8 < mx[0] < mx[2] - 8,
+              tag + " pi: magnifier shows inside < circle < outside apart " + json.dumps(mag))
+        check("×4.000" in page.locator("#gap").inner_text(), tag + " pi: gap readout shrinks ×4.000")
+        page.screenshot(path=os.path.join(SHOTS, f"pi-mag-{browser_name}-{w}.png"), full_page=False)
         # one-finger drag pans
         s0 = trace_sum(page)
         touch(page, "pointerdown", [[1, 100, 100]])
@@ -185,6 +213,9 @@ def run(pw, browser_name, base):
         page.screenshot(path=os.path.join(SHOTS, f"pi-{browser_name}-{w}.png"), full_page=False)
         data = report(page, tag + " pi", via_key=not phone)
         check(data["settings"].get("level") == 3, tag + " pi: report settings carry the level")
+        au = data.get("audio", {})
+        check(au.get("state") == "running" and au.get("unlocked") is True and au.get("sample_rate", 0) > 0
+              and au.get("muted") is False, tag + " pi: report audio state " + json.dumps(au))
         page.locator(".flag[data-lang=fr]").click()
         check("côtés" in page.locator("#sides").inner_text(), tag + " pi: French labels")
         page.locator(".flag[data-lang=en-GB]").click()

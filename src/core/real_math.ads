@@ -25,4 +25,11 @@ package Real_Math with Pure is
      with Post => Real (Floor'Result) <= X
                   and then X < Real (Floor'Result) + 1.0;
 
+   --  X = Mantissa / 100 * 10 ** Exponent, three significant digits, for
+   --  showing very small or very large values through the integer interface.
+   subtype Mantissa_3 is Natural range 100 .. 999;
+   procedure To_Scientific (X : Real; Mantissa : out Mantissa_3; Exponent : out Integer)
+     with Pre  => X >= 1.0E-30 and then X <= 1.0E30,
+          Post => Exponent in -31 .. 30;
+
 end Real_Math;

@@ -7,6 +7,7 @@ with Real_Math;    use Real_Math;
 with Polygon_Pi;   use Polygon_Pi;
 with Polygon_View; use Polygon_View;
 with Host_API;     use Host_API;
+with Pi_Sound;     use Pi_Sound;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -31,6 +32,15 @@ begin
    Check (abs (Sqrt (2.0) - 1.41421_35623_73095) < 1.0E-15, "Sqrt (2)");
    Check (abs (Sqrt (1.0E-20) - 1.0E-10) < 1.0E-24, "Sqrt (1E-20)");
    Check (Floor (2.5) = 2 and then Floor (-2.5) = -3 and then Floor (3.0) = 3, "Floor");
+   declare
+      M : Mantissa_3;
+      E : Integer;
+   begin
+      To_Scientific (6.4E-11, M, E);
+      Check (M = 640 and then E = -11, "To_Scientific (6.4E-11) = 6.40e-11");
+      To_Scientific (9.996, M, E);
+      Check (M = 100 and then E = 1, "To_Scientific (9.996) rounds to 1.00e1");
+   end;
 
    --  Polygon_Pi: the table
    Check (Sides (Max_Level) = 786_432, "level 17 has 786,432 sides");
@@ -71,6 +81,23 @@ begin
       Check (Nearest_Index (A, 3, 1.0, -0.01) = 0, "Nearest_Index wraps to 0");
    end;
 
+   --  Gap between the polygons
+   Check (abs (Edge_Gap (A, 0) - (2.0 / Sqrt (3.0) - Sqrt (3.0) / 2.0)) < 1.0E-15,
+          "hexagon gap 2/sqrt 3 - sqrt 3/2");
+   for K in 1 .. Max_Level loop
+      Check (Edge_Gap (A, K - 1) / Edge_Gap (A, K) in 3.9 .. 4.2,
+             "gap shrinks about 4x at level" & K'Image);
+   end loop;
+   Check (Edge_Gap (A, Max_Level) < 1.0E-10, "786,432-gon gap under 1E-10 of the radius");
+
+   --  Pi_Sound
+   Check (Pitch (440.0, 12) = 880.0 and then Pitch (55.0, 0) = 55.0, "Pitch octave");
+   Check (Note_Step (0) = 0 and then Note_Step (5) = 12 and then Note_Step (17) = 40, "pentatonic steps");
+   Check (Note_Millihertz (0) = 195_998 and then Note_Millihertz (17) in 1_975_000 .. 1_976_000,
+          "notes G3 .. B6");
+   Check (Beat_Millihertz (1.0) = 8_000 and then Beat_Millihertz (1.0E-8) = 800, "beat 8 Hz to 0.8 Hz");
+   Check (Drone_Millihertz (0) = 55_000 and then Drone_Millihertz (Max_Zoom) in 174_000 .. 175_000, "drone A1 .. F3");
+
    --  Polygon_View
    declare
       V : View := Default_View (390, 700);
@@ -94,6 +121,13 @@ begin
       Check (R.Count >= 1, "zoomed outer polygon visible");
       Trace (A, V, 17, Circle, S, R);
       Check (R.Count >= 1 and then R.Level > 17, "zoomed circle drawn finer than level 17");
+      declare
+         X, Y : Screen_Coord;
+         Vis  : Boolean;
+      begin
+         Edge_Mark (A, V, 17, X, Y, Vis);
+         Check (Vis and then abs (X - 195) <= 400 and then Y in 0 .. 700, "Edge_Mark on screen at the edge zoom");
+      end;
       Pan (V, 10, 10);
       Zoom_At (V, 195, 350, -16);
       Check (V.Zoom > 400, "Pan and Zoom_At");
@@ -102,7 +136,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 1 and then Version_Major = 0 and then Version_Minor = 1, "versions");
+   Check (ABI_Version = 2 and then Version_Major = 0 and then Version_Minor = 1
+          and then Version_Patch = 1, "versions 0.1.1, ABI 2");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -119,6 +154,18 @@ begin
    Check (PP_Seg (0, 0) = -1 and then PP_Trace (3) = -1, "pp_seg/pp_trace refuse bad input");
    PP_Zoom_Edge;
    Check (PP_Zoom_Step > 0, "pp_zoom_edge");
+   PP_Set_Level (17);
+   PM_Set_Size (150, 150);
+   Check (PM_Trace (0) >= 1 and then PM_Trace (1) >= 1 and then PM_Trace (2) >= 1
+          and then PM_Zoom_Step in 500 .. Max_Zoom, "pm_trace at 786,432 sides: three curves");
+   Check (PP_Gap (2, 1) = 1 and then PP_Gap (2, 0) in 100 .. 999, "magnifier gap 10 .. 100 px");
+   Check (PP_Gap (0, 1) = -11, "radius gap ~ 6.4e-11");
+   Check (PP_Gap (3, 1) = -11, "pi bracket ~ 2.5e-11");
+   Check (PP_Gap_Ratio_Milli in 3_990 .. 4_010, "pp_gap_ratio_milli ~ 4000");
+   Check (PP_Note_Mhz (17) = Note_Millihertz (17) and then PP_Beat_Mhz (0) = 8_000
+          and then PP_Beat_Mhz (17) in 300 .. 500 and then PP_Note_Mhz (18) = -1, "pp_note_mhz, pp_beat_mhz");
+   Check (PP_Drone_Mhz >= 55_000 and then PP_Mark (2) in 0 .. 1 and then PP_Mark (3) = -1, "pp_drone_mhz, pp_mark");
+   PP_Set_Level (5);
    PP_Pan (5, 5);
    PP_Zoom (195, 350, 16);
    PP_Reset;

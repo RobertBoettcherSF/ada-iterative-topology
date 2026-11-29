@@ -9,7 +9,7 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 
 | Step | Page | Status |
 | --- | --- | --- |
-| 1 Archimedes' π (hexagon doubled to 786,432 sides) | `docs/pi/` | v0.1 |
+| 1 Archimedes' π (hexagon doubled to 786,432 sides) | `docs/pi/` | v0.1.1 |
 | 2 Fourier epicycles · 3 Lissajous · 4 Collatz · 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
 
 ## Commands
@@ -47,11 +47,11 @@ If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
 
 ## Local zip
 
-`make zip` writes `zips/ada-iterative-topology-v0.1.zip`, which unpacks to
-`ada-iterative-topology-v0.1/`. Then, one command per step:
+`make zip` writes `zips/ada-iterative-topology-v0.1.1.zip`, which unpacks to
+`ada-iterative-topology-v0.1.1/`. Then, one command per step:
 
 ```
-cd ada-iterative-topology-v0.1
+cd ada-iterative-topology-v0.1.1
 ```
 
 ```

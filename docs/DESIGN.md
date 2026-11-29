@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.1
+# ada-iterative-topology — design 0.1.1
 
-Status: item 1 landed as v0.1 (2026-11-29, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 and v0.1.1 (2026-11-29, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -133,6 +133,32 @@ levels; "Zoom to an edge", "Whole circle"; live bounds with the agreed digits hi
 18-row table (tap a row); formulas fold; flags, Sound, Debug/F9 report, stamp.
 
 **Native runner** `bin/it`: `--version`, `pi` (the table), `raw` (determinism report).
+
+## 10a. v0.1.1 as landed (Go "OK" 23:39, 2026-11-29)
+
+**Magnifier.** An inset (bottom right) stays on one edge (corner 0 to 1) and zooms itself so that
+the edge span fills it at every level (`Zoom_To_Edge` on a second view, `pm_set_size`,
+`pm_trace`, `pm_zoom_step`); a square on the main view marks the spot (`Edge_Mark`, `pp_mark`).
+At 786,432 sides inside, circle and outside are 93.6 px apart in a 150 px inset (zoom step 583).
+
+**Gap readout.** `Polygon_Pi.Edge_Gap` is the inside–outside distance at the edge midpoint,
+s²/c of the half-angle, as a fraction of the radius (1.60e-11 at 786,432 sides), in screen px of
+the main view and of the magnifier; `Real_Math.To_Scientific` hands it to the page as a 3-digit
+mantissa and exponent (`pp_gap`). Each doubling shrinks it by ×4.000 (`pp_gap_ratio_milli`).
+
+**Sound** (package `Pi_Sound`, integer millihertz). Each doubling plays the next pentatonic note
+from G3 (196 Hz) to B6 (1,975.534 Hz, `pp_note_mhz`); two soft tones beat at 8 Hz × R^(1/8),
+R = bracket width / hexagon's (0.417 Hz at 786,432 sides, `pp_beat_mhz`); dragging or zooming hums
+a drone, 55 Hz plus a semitone per two octaves of zoom (`pp_drone_mhz`). Beating and drone are
+off under reduced motion; all sound follows the Sound toggle.
+
+**iPhone audio.** The AudioContext is made on the first activating gesture (touchend, click, key;
+not pointerdown, which Firefox does not count) and resumed with a silent buffer; a one-time hint
+says the ring/silent switch mutes web audio. Flags play a short chime per language. The F9
+report adds `audio` (unlocked, muted, state, sample_rate, sounds played, last sound, drone).
+
+**Interface.** ABI 2: adds `it_version_patch`, `pm_*`, `pp_mark`, `pp_gap`,
+`pp_gap_ratio_milli`, `pp_note_mhz`, `pp_beat_mhz`, `pp_drone_mhz`.
 
 ## 11. Planned package specs (items 2–8)
 

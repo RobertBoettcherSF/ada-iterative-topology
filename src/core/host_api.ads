@@ -14,6 +14,8 @@ package Host_API is
      with Export, Convention => C, External_Name => "it_version_major";
    function Version_Minor return Integer
      with Export, Convention => C, External_Name => "it_version_minor";
+   function Version_Patch return Integer
+     with Export, Convention => C, External_Name => "it_version_patch";
    procedure Init
      with Export, Convention => C, External_Name => "it_init";
 
@@ -59,5 +61,38 @@ package Host_API is
      with Export, Convention => C, External_Name => "pp_error_mpx";
    function PP_Trace_Level return Integer
      with Export, Convention => C, External_Name => "pp_trace_level";
+
+   --  Magnifier (v0.1.1): a second, small view locked on the middle of edge
+   --  0 of the current level, zoomed so the inner edge, the circle and the
+   --  outer corner stay apart. pm_trace fills the same segment buffer that
+   --  pp_seg reads.
+   procedure PM_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "pm_set_size";
+   function PM_Trace (Shape : Integer) return Integer
+     with Export, Convention => C, External_Name => "pm_trace";
+   function PM_Zoom_Step return Integer
+     with Export, Convention => C, External_Name => "pm_zoom_step";
+   --  Where the magnifier looks, in the main view: field 0 x, 1 y, 2 visible (0/1).
+   function PP_Mark (Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_mark";
+
+   --  Gap between the polygons at the current level, three significant
+   --  digits: value = mantissa / 100 * 10 ** exponent. Which: 0 fraction of
+   --  the radius, 1 pixels in the main view, 2 pixels in the magnifier,
+   --  3 outside minus inside half-perimeter (the pi bracket). Part: 0
+   --  mantissa (100 .. 999), 1 exponent.
+   function PP_Gap (Which, Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_gap";
+   --  Previous level's radius gap / this level's, times 1000 (about 4000).
+   function PP_Gap_Ratio_Milli return Integer
+     with Export, Convention => C, External_Name => "pp_gap_ratio_milli";
+
+   --  Soundscape numbers (Pi_Sound), in millihertz.
+   function PP_Note_Mhz (K : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_note_mhz";
+   function PP_Beat_Mhz (K : Integer) return Integer
+     with Export, Convention => C, External_Name => "pp_beat_mhz";
+   function PP_Drone_Mhz return Integer
+     with Export, Convention => C, External_Name => "pp_drone_mhz";
 
 end Host_API;

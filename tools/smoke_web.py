@@ -134,7 +134,7 @@ def run(pw, browser_name, base):
         check("Öffnen" in page.locator("a.go").inner_text(), tag + " hub: German labels")
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
-        page.wait_for_timeout(1200)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
+        page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
         page.locator("a.go").click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")

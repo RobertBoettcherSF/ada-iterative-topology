@@ -64,7 +64,7 @@ function unlockAudio() {
 }
 window.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
 window.addEventListener("keydown", unlockAudio, { once: true, capture: true });
-document.addEventListener("visibilitychange", () => { if (audio) { if (document.hidden) audio.suspend(); else audio.resume(); } });
+document.addEventListener("visibilitychange", () => { if (audio) { (document.hidden ? audio.suspend() : audio.resume()).catch(() => {}); } });  // the promise rejects when leaving the page
 function blip(freq) {
   if (!soundOn || !audio || document.hidden) return;
   const o = audio.createOscillator(), g = audio.createGain(), now = audio.currentTime;

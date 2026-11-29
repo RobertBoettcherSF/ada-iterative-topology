@@ -136,8 +136,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 2 and then Version_Major = 0 and then Version_Minor = 1
-          and then Version_Patch = 2, "versions 0.1.2, ABI 2");
+   Check (ABI_Version = 3 and then Version_Major = 0 and then Version_Minor = 1
+          and then Version_Patch = 3, "versions 0.1.3, ABI 3");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -170,6 +170,14 @@ begin
    PP_Zoom (195, 350, 16);
    PP_Reset;
    Check (PP_Zoom_Step = 0, "pp_pan, pp_zoom, pp_reset");
+   Check (PP_Centred = 1, "pp_reset centres the whole circle");
+   PP_Zoom_Centred (40);
+   Check (PP_Centred = 1 and then PP_Zoom_Step = 40, "pp_zoom_centred keeps the centre");
+   PP_Zoom_Centred (-200);
+   Check (PP_Centred = 1 and then PP_Zoom_Step = 0, "pp_zoom_centred stops at the fitted circle");
+   PP_Pan (7, 0);
+   Check (PP_Centred = 0, "pp_pan moves the centre (edge view)");
+   PP_Reset;
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

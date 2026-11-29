@@ -44,6 +44,11 @@ package Host_API is
      with Export, Convention => C, External_Name => "pp_zoom";
    procedure PP_Reset
      with Export, Convention => C, External_Name => "pp_reset";
+   --  Whole-circle view (v0.1.3): zoom about the middle; 1 when centred.
+   procedure PP_Zoom_Centred (D : Integer)
+     with Export, Convention => C, External_Name => "pp_zoom_centred";
+   function PP_Centred return Integer
+     with Export, Convention => C, External_Name => "pp_centred";
    procedure PP_Zoom_Edge
      with Export, Convention => C, External_Name => "pp_zoom_edge";
    function PP_Zoom_Step return Integer

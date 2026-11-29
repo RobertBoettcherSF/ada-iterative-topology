@@ -20,7 +20,7 @@ package body Host_API is
    Ready : Boolean := False;
    State : Page_State;
 
-   function ABI_Version return Integer is (2);
+   function ABI_Version return Integer is (3);
    function Version_Major return Integer is (Iterative_Topology.Version_Major);
    function Version_Minor return Integer is (Iterative_Topology.Version_Minor);
    function Version_Patch return Integer is (Iterative_Topology.Version_Patch);
@@ -104,6 +104,17 @@ package body Host_API is
          State.View := Default_View (State.View.W, State.View.H);
       end if;
    end PP_Reset;
+
+   procedure PP_Zoom_Centred (D : Integer) is
+   begin
+      if Ready and then D in Zoom_Delta then
+         Zoom_Centred (State.View, D);
+      end if;
+   end PP_Zoom_Centred;
+
+   function PP_Centred return Integer is
+     (if Ready and then State.View.Cx = 0.0 and then State.View.Cy = 0.0
+      then 1 else 0);
 
    procedure PP_Zoom_Edge is
    begin

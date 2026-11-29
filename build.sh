@@ -40,7 +40,7 @@ for F in iterative_topology.ads real_math.adb polygon_pi.adb polygon_view.adb pi
 done
 # memcpy / memmove / memset / memcmp from the AdaWebPack runtime
 ar x "$RTS/adalib/libgnat.a" s-memcop.o s-memmov.o s-memset.o s-memcom.o
-EXPORTS="it_abi_version it_version_major it_version_minor it_version_patch it_init \
+EXPORTS="pp_zoom_centred pp_centred it_abi_version it_version_major it_version_minor it_version_patch it_init \
 pm_set_size pm_trace pm_zoom_step pp_mark pp_gap pp_gap_ratio_milli pp_note_mhz pp_beat_mhz pp_drone_mhz \
 pp_levels pp_sides pp_agreed pp_chunk pp_set_size pp_set_level pp_level \
 pp_pan pp_zoom pp_reset pp_zoom_edge pp_zoom_step pp_trace pp_seg pp_stride \

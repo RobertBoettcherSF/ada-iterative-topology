@@ -12,8 +12,8 @@ Per browser and viewport: no console errors; the stamp equals
 docs/version.txt; no horizontal scroll; every button at least 44 x 44 px;
 the hub lists 8 steps and links to pi/; a flag switches to German; Sound
 toggles; on the pi page Ada draws the hexagon (6 segments), + and the
-slider change the level, a one-finger drag pans, a two-finger pinch zooms,
-a double tap resets, "Zoom to an edge" at 786,432 sides shows real edges
+slider change the level, the whole circle stays centred under drag and pinch,
+"Zoom to an edge" allows pan and pinch, a double tap re-centres, "Zoom to an edge" at 786,432 sides shows real edges
 (stride 1); F9 and the Debug button download a light report (D-009) with
 stamp, settings, fps and errors; the wasm also loads when served as
 application/wasm and as application/octet-stream; reduced motion loads.
@@ -201,37 +201,61 @@ def run(pw, browser_name, base):
         check(page.locator("#mag").count() == 0 and page.locator("#gap").count() == 0, tag + " pi: no magnifier or gap readout (v0.1 look)")
         page.wait_for_timeout(150)
         page.screenshot(path=os.path.join(SHOTS, f"pi-max-{browser_name}-{w}.png"), full_page=False)
-        # one-finger drag pans
+        # whole-circle view (v0.1.3): drag does not move it, pinch zooms about the middle
+        def centre_off():
+            return page.evaluate("""() => { const e = IT.e, n = e.pp_trace(0); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+              for (let i = 1; i <= n; i++) for (const [xf, yf] of [[0, 1], [2, 3]]) { const x = e.pp_seg(i, xf), y = e.pp_seg(i, yf);
+                x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+              return Math.max(Math.abs((x0 + x1) / 2 - IT.w / 2), Math.abs((y0 + y1) / 2 - IT.h / 2)); }""")
+        def drag():
+            touch(page, "pointerdown", [[1, 100, 100]])
+            for k in range(1, 6):
+                touch(page, "pointermove", [[1, 100 + 8 * k, 100 + 5 * k]])
+            touch(page, "pointerup", [[1, 140, 125]])
+        def pinch():
+            touch(page, "pointerdown", [[1, 120, 150], [2, 180, 150]])
+            for k in range(1, 8):
+                touch(page, "pointermove", [[1, 120 - 10 * k, 150 + 3 * k], [2, 180 + 10 * k, 150 + 3 * k]])
+            touch(page, "pointerup", [[1, 50, 171], [2, 250, 171]])
+        def double_tap():
+            page.wait_for_timeout(400)
+            for _ in range(2):
+                touch(page, "pointerdown", [[3, 150, 150]])
+                touch(page, "pointerup", [[3, 150, 150]])
+        check(page.evaluate("IT.e.pp_centred()") == 1 and centre_off() <= 1.5, tag + " pi: whole circle starts centred")
         s0 = trace_sum(page)
-        touch(page, "pointerdown", [[1, 100, 100]])
-        for k in range(1, 6):
-            touch(page, "pointermove", [[1, 100 + 8 * k, 100 + 5 * k]])
-        touch(page, "pointerup", [[1, 140, 125]])
-        check(trace_sum(page) != s0, tag + " pi: drag pans")
-        # two-finger pinch zooms
-        z0 = page.evaluate("IT.e.pp_zoom_step()")
-        touch(page, "pointerdown", [[1, 120, 150], [2, 180, 150]])
-        for k in range(1, 8):
-            touch(page, "pointermove", [[1, 120 - 10 * k, 150], [2, 180 + 10 * k, 150]])
-        touch(page, "pointerup", [[1, 50, 150], [2, 250, 150]])
-        check(page.evaluate("IT.e.pp_zoom_step()") > z0 + 16, tag + " pi: pinch zooms in")
-        # double tap resets
-        page.wait_for_timeout(400)
-        for _ in range(2):
-            touch(page, "pointerdown", [[3, 150, 150]])
-            touch(page, "pointerup", [[3, 150, 150]])
-        check(page.evaluate("IT.e.pp_zoom_step()") == 0, tag + " pi: double tap resets")
+        drag()
+        check(trace_sum(page) == s0 and page.evaluate("IT.e.pp_centred()") == 1 and centre_off() <= 1.5,
+              tag + " pi: whole circle stays centred after a drag")
+        pinch()
+        check(page.evaluate("IT.e.pp_zoom_step()") > 16 and page.evaluate("IT.e.pp_centred()") == 1 and centre_off() <= 1.5,
+              tag + " pi: pinch zooms the whole circle about the centre")
+        page.wait_for_timeout(150)
+        page.screenshot(path=os.path.join(SHOTS, f"pi-whole-{browser_name}-{w}.png"), full_page=False)
+        double_tap()
+        check(page.evaluate("IT.e.pp_zoom_step()") == 0 and page.evaluate("IT.e.pp_centred()") == 1, tag + " pi: double tap: centred whole circle")
+        # "Zoom to an edge": unchanged, free pan and pinch there
         page.locator("#edge").click()
         page.wait_for_timeout(150)
         check(page.evaluate("IT.e.pp_zoom_step()") > (100 if phone else 500) and page.evaluate("IT.counts[1] >= 1 && IT.e.pp_stride() === 1"),
               tag + " pi: zoom to edge shows real polygon edges")
         os.makedirs(SHOTS, exist_ok=True)
         page.screenshot(path=os.path.join(SHOTS, f"pi-edge-{browser_name}-{w}.png"), full_page=False)
+        s0 = trace_sum(page)
+        drag()
+        check(trace_sum(page) != s0, tag + " pi: drag pans in edge view")
+        z0 = page.evaluate("IT.e.pp_zoom_step()")
+        pinch()
+        check(page.evaluate("IT.e.pp_zoom_step()") > z0 + 16, tag + " pi: pinch zooms in edge view")
+        double_tap()
+        check(page.evaluate("IT.e.pp_zoom_step()") == 0 and page.evaluate("IT.e.pp_centred()") == 1 and centre_off() <= 1.5,
+              tag + " pi: double tap returns to the centred whole circle")
         page.locator("#whole").click()
         page.locator("#level").fill("3")
         page.wait_for_timeout(150)
         page.screenshot(path=os.path.join(SHOTS, f"pi-{browser_name}-{w}.png"), full_page=False)
         data = report(page, tag + " pi", via_key=not phone)
+        check(data["settings"].get("whole_view") is True and data["settings"].get("centred") is True, tag + " pi: report says whole view, centred")
         check(data["settings"].get("level") == 3, tag + " pi: report settings carry the level")
         au = data.get("audio", {})
         check(au.get("state") == "running" and au.get("unlocked") is True and au.get("sample_rate", 0) > 0

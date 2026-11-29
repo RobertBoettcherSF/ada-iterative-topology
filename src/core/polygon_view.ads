@@ -43,6 +43,12 @@ package Polygon_View with Pure is
    procedure Zoom_At (V : in out View; Px, Py : Drag; D : Zoom_Delta)
      with Post => V.W = V'Old.W and then V.H = V'Old.H;
 
+   --  Zoom by D sixteenths of an octave about the middle of the screen: the
+   --  centre stays exactly where it is (whole-circle view, v0.1.3).
+   procedure Zoom_Centred (V : in out View; D : Zoom_Delta)
+     with Post => V.Cx = V'Old.Cx and then V.Cy = V'Old.Cy
+                  and then V.W = V'Old.W and then V.H = V'Old.H;
+
    --  Centre on the middle of edge 0 of level K and zoom until the inner
    --  edge, the circle and the outer corner fill most of the screen.
    procedure Zoom_To_Edge (V : in out View; A : Angle_Table; K : Level)

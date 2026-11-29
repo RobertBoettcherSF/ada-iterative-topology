@@ -44,6 +44,12 @@ package body Polygon_View is
       end;
    end Zoom_At;
 
+   procedure Zoom_Centred (V : in out View; D : Zoom_Delta) is
+      Z : constant Integer := V.Zoom + D;
+   begin
+      V.Zoom := (if Z < 0 then 0 elsif Z > Max_Zoom then Max_Zoom else Z);
+   end Zoom_Centred;
+
    procedure Zoom_To_Edge (V : in out View; A : Angle_Table; K : Level) is
       Half   : constant Unit_Angle := A (K + 1);
       Inner  : constant Real := Half.C;             --  inner edge midpoint radius

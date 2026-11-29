@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.1.2
+# ada-iterative-topology — design 0.1.3
 
-Status: item 1 landed as v0.1, v0.1.1 (2026-11-29) and v0.1.2 (2026-11-30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1, v0.1.1 (2026-11-29) v0.1.2 and v0.1.3 (2026-11-30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -168,6 +168,11 @@ mute Web Audio), creates or resumes the AudioContext (`webkitAudioContext` fallb
 element (HTML media is "playback" on older iOS). The F9 report records the state before, right
 after and 0.5 s after, the sample rate, the session type and whether `play()` resolved or the
 error name. Notes set the session type right before they sound.
+
+**v0.1.3 (Go "OK" 00:31, 2026-11-30).** Whole-circle view keeps the circle centred: a drag does
+nothing there, and pinch, wheel and keys zoom about the middle (`Polygon_View.Zoom_Centred`, whose
+postcondition keeps the centre; `pp_zoom_centred`, `pp_centred`; ABI 3). "Zoom to an edge" is
+unchanged and allows free pan and pinch; double tap or "Whole circle" returns to the centred view.
 
 **Interface.** ABI 2: adds `it_version_patch`, `pm_*`, `pp_mark`, `pp_gap`,
 `pp_gap_ratio_milli`, `pp_note_mhz`, `pp_beat_mhz`, `pp_drone_mhz`.

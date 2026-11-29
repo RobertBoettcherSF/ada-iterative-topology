@@ -1,7 +1,7 @@
 # Web-safe Ada subset: checklist for the core
 
 Template from `ada-bot-brain` (`PRACTICES.md`, "Web-safe Ada subset"), ticked for
-ada-iterative-topology at **v0.1.2**. The core is everything in `src/core/`. The native runner
+ada-iterative-topology at **v0.1.3**. The core is everything in `src/core/`. The native runner
 (`src/cli/`) and the tests are not bound by this list.
 
 - [x] No tasking
@@ -15,7 +15,7 @@ ada-iterative-topology at **v0.1.2**. The core is everything in `src/core/`. The
 - [x] Contracts and ranged subtypes on quantities (`Level`, `Side_Count`, `Geo_Level`,
       `Vertex_Index`, `Zoom_Step`, `Pixels`, `Screen_Coord`, `Mantissa_3`, `Shrink`, `Millihertz`; `Pre`/`Post` on `Sqrt`, `Floor`,
       `Build` (every row brackets pi, bounds tighten), `Make_Angles`, `Vertex`, `Nearest_Index`,
-      `Pan`, `Zoom_At`, `Zoom_To_Edge`, `Trace`, `Edge_Gap`, `To_Scientific` and the `Pi_Sound`
+      `Pan`, `Zoom_At`, `Zoom_Centred`, `Zoom_To_Edge`, `Trace`, `Edge_Gap`, `To_Scientific` and the `Pi_Sound`
       note, beat and drone functions)
 - [x] Functions have no side effects; state is passed in. The one owner of state is `Host_API`
       (angle table, pi table, main and magnifier views, last trace) behind the integer interface; WebAssembly has no

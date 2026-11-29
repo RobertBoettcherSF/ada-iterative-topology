@@ -116,6 +116,7 @@ const PAGE = { id: "hub", path: "", strings: {
     credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, onLang() {
+  const PAGES = ["pi/", "epicycles/"];
   const ol = document.getElementById("steps");
   ol.innerHTML = "";
   STEP_KEYS.forEach((k, i) => {
@@ -124,7 +125,7 @@ const PAGE = { id: "hub", path: "", strings: {
     li.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="name"></span><span class="what"></span>';
     li.querySelector(".name").textContent = name;
     li.querySelector(".what").textContent = what;
-    if (i === 0) { const a = document.createElement("a"); a.className = "go"; a.href = "pi/"; a.textContent = t("open") + " →"; li.appendChild(a); }
+    if (PAGES[i]) { const a = document.createElement("a"); a.className = "go"; a.href = PAGES[i]; a.textContent = t("open") + " →"; li.appendChild(a); }
     else { const s = document.createElement("span"); s.className = "soon"; s.textContent = t("soon"); li.appendChild(s); }
     ol.appendChild(li);
   });

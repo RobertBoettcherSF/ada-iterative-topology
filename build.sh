@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the Ada core to WebAssembly (AdaWebPack 24, D-006, D-027) and the
-# pages: docs/index.html (hub) and docs/pi/index.html (item 1), each one
-# self-contained, plus docs/version.txt and docs/pi/version.txt (D-005).
+# pages: docs/index.html (hub), docs/pi/index.html (item 1) and
+# docs/epicycles/index.html (item 2), each self-contained, plus a version.txt
+# beside each (D-005).
 # Never downloads a toolchain (D-016): stops if ADAWEBPACK is missing.
 set -e
 cd "$(dirname "$0")"
@@ -26,21 +27,23 @@ MINOR=$(sed -n 's/.*Version_Minor : constant := \([0-9]*\);.*/\1/p' src/core/ite
 PATCH=$(sed -n 's/.*Version_Patch : constant := \([0-9]*\);.*/\1/p' src/core/iterative_topology.ads)
 SHA=$(git rev-parse --short=7 HEAD 2>/dev/null || echo nogit)
 DIRTY=""
-if [ "$SHA" != nogit ] && [ -n "$(git status --porcelain --untracked-files=no -- . ':!docs/index.html' ':!docs/version.txt' ':!docs/pi/index.html' ':!docs/pi/version.txt')" ]; then
+if [ "$SHA" != nogit ] && [ -n "$(git status --porcelain --untracked-files=no -- . ':!docs/index.html' ':!docs/version.txt' ':!docs/pi/index.html' ':!docs/pi/version.txt' ':!docs/epicycles/index.html' ':!docs/epicycles/version.txt')" ]; then
   DIRTY="+"
 fi
-STAMP="v$MAJOR.$MINOR.$PATCH b$(TZ=Europe/Berlin date +%Y%m%d-%H%M) $SHA$DIRTY"
+if [ "$PATCH" = 0 ]; then VER="$MAJOR.$MINOR"; else VER="$MAJOR.$MINOR.$PATCH"; fi
+STAMP="v$VER b$(TZ=Europe/Berlin date +%Y%m%d-%H%M) $SHA$DIRTY"
 
 rm -rf obj/wasm
-mkdir -p obj/wasm docs/pi
+mkdir -p obj/wasm docs/pi docs/epicycles
 cd obj/wasm
 FLAGS="-c --target=wasm32 -O2 -gnat2022 -gnatwa -gnatwe -gnatw.X -gnatp --RTS=$RTS"
-for F in iterative_topology.ads real_math.adb polygon_pi.adb polygon_view.adb pi_sound.adb host_api.adb; do
+for F in iterative_topology.ads real_math.adb polygon_pi.adb polygon_view.adb pi_sound.adb epicycles.adb host_api.adb; do
   "$CC" $FLAGS -I../../src/core "../../src/core/$F"
 done
 # memcpy / memmove / memset / memcmp from the AdaWebPack runtime
 ar x "$RTS/adalib/libgnat.a" s-memcop.o s-memmov.o s-memset.o s-memcom.o
-EXPORTS="pp_zoom_centred pp_centred it_abi_version it_version_major it_version_minor it_version_patch it_init \
+EXPORTS="ep_curves ep_set_curve ep_curve ep_circles ep_set_k ep_k ep_set_size ep_zoom ep_zoom_step \
+ep_frame ep_chain ep_target ep_error ep_tip_ratio_milli ep_tone_mhz pp_zoom_centred pp_centred it_abi_version it_version_major it_version_minor it_version_patch it_init \
 pm_set_size pm_trace pm_zoom_step pp_mark pp_gap pp_gap_ratio_milli pp_note_mhz pp_beat_mhz pp_drone_mhz \
 pp_levels pp_sides pp_agreed pp_chunk pp_set_size pp_set_level pp_level \
 pp_pan pp_zoom pp_reset pp_zoom_edge pp_zoom_step pp_trace pp_seg pp_stride \
@@ -60,8 +63,10 @@ if command -v node >/dev/null; then
     if (bad.length) { console.error("unexpected wasm imports:", bad.map((i) => i.name).join(" ")); process.exit(1); }' obj/wasm/it.wasm
 fi
 python3 tools/embed.py obj/wasm/it.wasm web/pi.html docs/pi/index.html "$STAMP"
+python3 tools/embed.py obj/wasm/it.wasm web/epicycles.html docs/epicycles/index.html "$STAMP"
 python3 tools/embed.py - web/hub.html docs/index.html "$STAMP"
 printf '%s\n' "$STAMP" > docs/version.txt
 printf '%s\n' "$STAMP" > docs/pi/version.txt
+printf '%s\n' "$STAMP" > docs/epicycles/version.txt
 touch docs/.nojekyll
-echo "Built docs/index.html and docs/pi/index.html: $STAMP ($(wc -c < obj/wasm/it.wasm) bytes of WebAssembly)"
+echo "Built docs/index.html, docs/pi/index.html and docs/epicycles/index.html: $STAMP ($(wc -c < obj/wasm/it.wasm) bytes of WebAssembly)"

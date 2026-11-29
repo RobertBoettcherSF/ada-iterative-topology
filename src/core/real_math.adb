@@ -61,4 +61,45 @@ package body Real_Math is
       Exponent := Integer'Max (-31, Integer'Min (30, E));
    end To_Scientific;
 
+   procedure Sin_Cos (X : Angle_Arg; S, C : out Unit_Range) is
+      Pio2_1  : constant Real := 1.57079632673412561417E+00;  --  first 33 bits of pi/2
+      Pio2_1t : constant Real := 6.07710050650619224932E-11;  --  pi/2 - Pio2_1
+      Inv_Pio2 : constant Real := 6.36619772367581382433E-01;
+      Q  : constant Interfaces.Integer_64 := Floor (X * Inv_Pio2 + 0.5);
+      Qr : constant Real := Real (Q);
+      R  : constant Real := (X - Qr * Pio2_1) - Qr * Pio2_1t;   --  |R| <= pi/4 (+ tiny)
+      Z  : constant Real := R * R;
+      Sr : constant Real :=
+        R + R * Z * (-1.66666666666666324348E-01 + Z * (8.33333333332248946124E-03
+            + Z * (-1.98412698298579493134E-04 + Z * (2.75573137070700676789E-06
+            + Z * (-2.50507602534068634195E-08 + Z * 1.58969099521155010221E-10)))));
+      Cr : constant Real :=
+        1.0 - 0.5 * Z + Z * Z * (4.16666666666666019037E-02 + Z * (-1.38888888888741095749E-03
+            + Z * (2.48015872894767294178E-05 + Z * (-2.75573143513906633035E-07
+            + Z * (2.08757232129817482790E-09 + Z * (-1.13596475577881948265E-11))))));
+      Sc : constant Real := Real'Max (-1.0, Real'Min (1.0, Sr));
+      Cc : constant Real := Real'Max (-1.0, Real'Min (1.0, Cr));
+   begin
+      case Interfaces."mod" (Q, 4) is
+         when 0      => S := Sc;  C := Cc;
+         when 1      => S := Cc;  C := -Sc;
+         when 2      => S := -Sc; C := -Cc;
+         when others => S := -Cc; C := Sc;
+      end case;
+   end Sin_Cos;
+
+   function Sin (X : Angle_Arg) return Unit_Range is
+      S, C : Unit_Range;
+   begin
+      Sin_Cos (X, S, C);
+      return S;
+   end Sin;
+
+   function Cos (X : Angle_Arg) return Unit_Range is
+      S, C : Unit_Range;
+   begin
+      Sin_Cos (X, S, C);
+      return C;
+   end Cos;
+
 end Real_Math;

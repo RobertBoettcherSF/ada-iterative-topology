@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.1.3
+# ada-iterative-topology — design 0.2
 
-Status: item 1 landed as v0.1, v0.1.1 (2026-11-29) v0.1.2 and v0.1.3 (2026-11-30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -82,8 +82,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 ## 8. Items
 
 1. Skeleton + Polygon_Pi + touch page (v0.1) — landed, see section 10.
-2. Fourier epicycles: own Sin/Cos; sample the lemniscate (2,048 points), DFT, the largest 401
-   terms; slider for number of circles, drag to scrub, play/pause. v0.2.
+2. Fourier epicycles — landed as v0.2, see section 10b.
 3. Lissajous: whole-number a:b closes (period from gcd); detune slider, "not closed after N turns". v0.3.
 4. Collatz: `Unsigned_64` orbits with an overflow precondition, steps, peak, 4-2-1 detection;
    27 → 111 steps, peak 9,232; stopping-time chart, tap a bar for its orbit. v0.4.
@@ -177,24 +176,58 @@ unchanged and allows free pan and pinch; double tap or "Whole circle" returns to
 **Interface.** ABI 2: adds `it_version_patch`, `pm_*`, `pp_mark`, `pp_gap`,
 `pp_gap_ratio_milli`, `pp_note_mhz`, `pp_beat_mhz`, `pp_drone_mhz`.
 
-## 11. Planned package specs (items 2–8)
+## 10b. Item 2 as landed (v0.2, Go "OK" 00:42, 2026-11-30)
+
+**Background.** A closed curve, read as a complex function of time, is a sum of turning circles:
+its Fourier series (Wikipedia, [Fourier series](https://en.wikipedia.org/wiki/Fourier_series)),
+the modern form of Ptolemy's circles on circles (Wikipedia,
+[Deferent and epicycle](https://en.wikipedia.org/wiki/Deferent_and_epicycle)). Paraphrased.
+
+**Kernel** (`Epicycles`, Pure, no heap). N = 401 samples per curve, so frequencies −200 … 200 give
+exactly 401 circles. `Make_Twiddles` holds cos/sin of 2πm/401; `Transform` is the plain DFT
+`c_f = (1/401) Σ z_n e^(−2πi f n/401)` with table angles (index f·n mod 401), then a stable
+insertion sort by radius (ties: smaller |f|, then positive f); its postcondition says the radii do
+not grow. `Partial` sums the first k circles at time t with `Sin_Cos`; `Sample_Tip` does the same
+at t = n/401 with table angles; `Max_Error` is the largest distance to the samples. Curves:
+lemniscate of Bernoulli (default), square, heart (x = 16 sin³t, y = 13 cos t − 5 cos 2t − 2 cos 3t −
+cos 4t, scaled) and a five-pointed star, each inside the square −1 … 1.
+
+**Sine and cosine** (`Real_Math.Sin_Cos`): reduction by π/2 in two parts (Cody–Waite with
+fdlibm's constants), then fdlibm's kernel polynomials on [−π/4, π/4]; only + − × ÷ and `Floor`, so
+native and WebAssembly agree to the bit. Checked: sin(π/6) = 0.5, sin(1000) to 1e-12,
+sin² + cos² = 1 within 1e-15 on 2,001 angles.
+
+**Results** (`bin/it epicycles`, largest error as a fraction of the half-size):
+
+| curve | k = 1 | 3 | 10 | 30 | 100 | 401 |
+| --- | --- | --- | --- | --- | --- | --- |
+| infinity | 0.62 | 0.33 | 1.1e-2 | 1.7e-6 | 1.3e-15 | 1.3e-15 |
+| square | 0.21 | 7.4e-2 | 2.2e-2 | 6.3e-3 | 1.1e-3 | 2.5e-15 |
+| heart | 0.36 | 0.22 | 2.1e-15 | 2.1e-15 | 2.1e-15 | 2.1e-15 |
+| star | 0.31 | 7.1e-2 | 2.3e-2 | 7.8e-3 | 2.2e-3 | 2.7e-15 |
+
+The heart has only nine frequencies (−4 … 4), so ten circles draw it exactly.
+
+**Interface** (ABI 4): `ep_curves`, `ep_set_curve`, `ep_curve`, `ep_circles`, `ep_set_k`, `ep_k`,
+`ep_set_size`, `ep_zoom`, `ep_zoom_step`, `ep_frame` (time in millionths of a loop), `ep_chain`
+(centres and radii in 1/16 px), `ep_target`, `ep_error` (mantissa, exponent), `ep_tip_ratio_milli`,
+`ep_tone_mhz` (196 → 588 Hz with the tip's distance from the centre).
+
+**Page** `docs/epicycles/` (v0.1 look): canvas with the circle chain, the orange drawing of the last
+loop and the faint target; Infinity / Square / Heart / Star buttons; circles slider 1 … 401 with
+− and +; Play/Pause and a speed slider (30 s to 3 s per loop); the error readout. The drawing stays
+centred: pinch, wheel and keys zoom about the middle, double tap fits. Paused (or under reduced
+motion, where it starts paused) it shows the whole loop. Sound only after "Tap for sound" (the
+v0.1.2 unlock): a soft sine follows the tip, a short click marks each closed loop. Phones keep all
+401 circles: with Chromium's CPU slowed 6×, a frame of 401 circles costs 0.07 ms in Ada and the
+page held 44–58 fps, so the planned cap (~101) was not needed (`PHONE_MAX` in the page is the
+one-line switch if a real phone proves sluggish).
+
+## 11. Planned package specs (items 3–8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Real_Math; use Real_Math;
-package Epicycles is
-   Samples : constant := 2_048;  Max_Terms : constant := 401;
-   subtype Term_Index is Positive range 1 .. Max_Terms;
-   type Term is record Frequency : Integer range -1_024 .. 1_023; Amplitude, Phase : Real; end record;
-   type Term_Array is array (Term_Index) of Term;
-   type Path is array (0 .. Samples - 1) of Real_Math.Real;   -- X and Y kept as two Paths
-   procedure Infinity_Path (X, Y : out Path);                   -- lemniscate of Bernoulli
-   procedure Transform (X, Y : Path; Terms : out Term_Array)
-     with Post => (for all I in 2 .. Max_Terms => Terms (I).Amplitude <= Terms (I - 1).Amplitude);
-   procedure Tip (Terms : Term_Array; Used : Term_Index; T : Real; X, Y : out Real) with Pre => T in 0.0 .. 1.0;
-end Epicycles;
-
 with Real_Math; use Real_Math;
 package Lissajous is
    subtype Ratio_Part is Positive range 1 .. 64;

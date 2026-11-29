@@ -29,7 +29,7 @@ procedure It_Cli is
 
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | raw");
+      Put_Line ("usage: it --version | pi | epicycles | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
@@ -42,7 +42,8 @@ begin
    if Argument (1) = "--version" then
       Put_Line ("ada-iterative-topology v" & Img (Iterative_Topology.Version_Major)
                 & "." & Img (Iterative_Topology.Version_Minor)
-                & "." & Img (Iterative_Topology.Version_Patch));
+                & (if Host_API.Version_Patch = 0 then ""      --  D-005: vX.Y when the patch is 0
+                   else "." & Img (Host_API.Version_Patch)));
    elsif Argument (1) = "pi" then
       Put_Line ("Archimedes: polygons inside and outside a circle of radius 1");
       Put_Line ("level      sides  inside (n sin pi/n)  outside (n tan pi/n)  agreed digits");
@@ -57,6 +58,31 @@ begin
          end;
       end loop;
       Put_Line ("pi = 3.141592653589793... (the agreed digits are pi's: pi lies between the bounds)");
+   elsif Argument (1) = "epicycles" then
+      Put_Line ("Epicycles: largest distance from the drawing of k circles to the 401 samples");
+      Put_Line ("(fraction of the half-size of the drawing)");
+      Put_Line ("curve      k=1        k=3        k=10       k=30       k=100      k=401");
+      for Curve in 0 .. EP_Curves - 1 loop
+         EP_Set_Curve (Curve);
+         declare
+            Names : constant array (0 .. 3) of String (1 .. 8) :=
+              ["infinity", "square  ", "heart   ", "star    "];
+            Ks    : constant array (1 .. 6) of Integer := [1, 3, 10, 30, 100, 401];
+         begin
+            Put (Names (Curve));
+            for K of Ks loop
+               declare
+                  M : constant Integer := EP_Error (K, 0);
+                  E : constant Integer := EP_Error (K, 1);
+                  S : constant String := Img (M / 100) & "." & Img (M / 10 mod 10) & Img (M mod 10) & "e" & Img (E);
+               begin
+                  Put ("   " & (if M = 0 then "0       " else S & (1 .. Integer'Max (0, 8 - S'Length) => ' ')));
+               end;
+            end loop;
+            New_Line;
+         end;
+      end loop;
+      EP_Set_Curve (0);
    elsif Argument (1) = "raw" then
       Raw_Report.Print;
    else

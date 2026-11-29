@@ -8,6 +8,7 @@ with Polygon_Pi;   use Polygon_Pi;
 with Polygon_View; use Polygon_View;
 with Host_API;     use Host_API;
 with Pi_Sound;     use Pi_Sound;
+with Epicycles;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -23,6 +24,7 @@ procedure Smoke is
       Put_Line ("ok   " & What);
    end Check;
 
+   type Count_List is array (Positive range <>) of Epicycles.Circle_Count;
    T : constant Table := Build;
    A : constant Angle_Table := Make_Angles;
 begin
@@ -136,8 +138,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 3 and then Version_Major = 0 and then Version_Minor = 1
-          and then Version_Patch = 3, "versions 0.1.3, ABI 3");
+   Check (ABI_Version = 4 and then Version_Major = 0 and then Version_Minor = 2
+          and then Version_Patch = 0, "versions 0.2, ABI 4");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -178,6 +180,105 @@ begin
    PP_Pan (7, 0);
    Check (PP_Centred = 0, "pp_pan moves the centre (edge view)");
    PP_Reset;
+
+   --  Real_Math trigonometry (v0.2)
+   declare
+      Worst : Real := 0.0;
+      S, C  : Unit_Range;
+   begin
+      Check (Sin (0.0) = 0.0 and then Cos (0.0) = 1.0, "Sin (0) = 0, Cos (0) = 1");
+      Check (abs (Sin (Pi_Reference / 6.0) - 0.5) < 1.0E-15, "Sin (pi/6) = 0.5");
+      Check (abs (Cos (Pi_Reference / 3.0) - 0.5) < 1.0E-15, "Cos (pi/3) = 0.5");
+      Check (abs (Sin (Pi_Reference / 4.0) - 0.70710_67811_86548) < 1.0E-15, "Sin (pi/4)");
+      Check (abs (Sin (-Pi_Reference / 2.0) + 1.0) < 1.0E-15, "Sin (-pi/2) = -1");
+      Check (abs (Cos (Pi_Reference) + 1.0) < 1.0E-15, "Cos (pi) = -1");
+      --  sin(1000) and cos(1000), reference values to 16 digits
+      Check (abs (Sin (1000.0) - 0.82687_95405_32002) < 1.0E-12, "Sin (1000) after reduction");
+      Check (abs (Cos (1000.0) - 0.56237_90762_90703) < 1.0E-12, "Cos (1000) after reduction");
+      for I in 0 .. 2000 loop
+         Sin_Cos (Real (I) * 0.6283 - 600.0, S, C);
+         Worst := Real'Max (Worst, abs (S * S + C * C - 1.0));
+      end loop;
+      Check (Worst < 1.0E-15, "sin^2 + cos^2 = 1 on 2001 angles");
+   end;
+
+   --  Epicycles (v0.2)
+   declare
+      use Epicycles;
+      W : constant Twiddles := Make_Twiddles;
+   begin
+      Check (W (0).X = 1.0 and then W (0).Y = 0.0, "twiddle 0 = (1, 0)");
+      Check (abs (W (N / 4).X - Cos (Two_Pi * Real (N / 4) / Real (N))) < 1.0E-15, "twiddle table");
+      for Kind in Curve_Kind loop
+         declare
+            S    : constant Samples := Sample (Kind);
+            C    : constant Circles := Transform (S, W);
+            P0   : constant Epicycles.Point := Curve_Point (Kind, 0.0);
+            Name : constant String := Curve_Kind'Image (Kind);
+            Prev : Real := Real'Last;
+            Mono : Boolean := True;
+            Seen : array (Frequency) of Boolean := [others => False];
+            All_Once : Boolean := True;
+         begin
+            Check (S (0) = P0, Name & ": sample 0 = curve point 0");
+            for I in Circle_Count loop
+               if Seen (C (I).Freq) then
+                  All_Once := False;
+               end if;
+               Seen (C (I).Freq) := True;
+            end loop;
+            Check (All_Once, Name & ": every frequency -200 .. 200 is one circle");
+            Check (Max_Error (C, N, S, W) < 1.0E-12, Name & ": 401 circles reproduce the samples (error"
+                   & Real'Image (Max_Error (C, N, S, W)) & ")");
+            for K of Count_List'[1, 3, 10, 30, 100, 401] loop
+               declare
+                  E : constant Real := Max_Error (C, K, S, W);
+               begin
+                  Mono := Mono and then E <= Prev + 1.0E-13;   --  rounding floor ~1e-15
+                  Prev := E;
+               end;
+            end loop;
+            Check (Mono, Name & ": error falls as circles are added (1, 3, 10, 30, 100, 401)");
+            Check (Max_Error (C, 100, S, W) < 0.05, Name & ": 100 circles within 5 % (error"
+                   & Real'Image (Max_Error (C, 100, S, W)) & ")");
+            declare
+               P : constant Epicycles.Point := Partial (C, N, 7.0 / Real (N));
+               Q : constant Epicycles.Point := Sample_Tip (C, N, W, 7);
+            begin
+               Check (abs (P.X - Q.X) < 1.0E-12 and then abs (P.Y - Q.Y) < 1.0E-12
+                      and then abs (P.X - S (7).X) < 1.0E-12, Name & ": Partial at t = 7/401 hits sample 7");
+            end;
+            Check (Partial (C, 0, 0.3) = Epicycles.Point'(0.0, 0.0) and then Reach (C, N) >= Reach (C, 10)
+                   and then Reach (C, 1) = C (1).Radius, Name & ": Partial (0), Reach");
+         end;
+      end loop;
+      Check (Tone_Millihertz (0) = 196_000 and then Tone_Millihertz (1000) = 588_000, "Tone_Millihertz");
+   end;
+
+   --  Host_API epicycles
+   Check (EP_Curves = 4 and then EP_Circles = 401 and then EP_Curve = 0 and then EP_K = 401, "ep defaults: infinity, 401 circles");
+   EP_Set_Size (390, 390);
+   Check (EP_Frame (0) = 401 and then EP_Chain (0, 0) = 16 * 195 and then EP_Chain (0, 1) = 16 * 195, "ep chain starts at the centre");
+   Check (abs (EP_Chain (401, 0) - EP_Target (0, 0)) <= 1 and then abs (EP_Chain (401, 1) - EP_Target (0, 1)) <= 1,
+          "ep tip at t = 0 is sample 0");
+   Check (EP_Chain (1, 2) >= EP_Chain (3, 2) and then EP_Chain (1, 2) > 0 and then EP_Chain (402, 0) = -1 and then EP_Target (401, 0) = -1, "ep radii, bounds");
+   Check (EP_Error (401, 0) = 0 or else EP_Error (401, 1) <= -12, "ep error at 401 circles below 1e-12");
+   Check (EP_Error (1, 1) = -1 or else EP_Error (1, 1) = 0, "ep error with 1 circle is large");
+   EP_Set_K (10);
+   Check (EP_K = 10 and then EP_Frame (250_000) = 10 and then EP_Tip_Ratio_Milli in 0 .. 1000
+          and then EP_Tone_Mhz in 196_000 .. 588_000, "ep_set_k, ep_frame, tip ratio, tone");
+   EP_Set_K (0);
+   Check (EP_K = 10 and then EP_Frame (1_000_000) = -1, "ep rejects k = 0 and t = 1");
+   EP_Zoom (16);
+   Check (EP_Zoom_Step = 16 and then EP_Frame (0) = 10 and then EP_Chain (0, 0) = 16 * 195, "ep zoom keeps the centre");
+   EP_Zoom (-100);
+   Check (EP_Zoom_Step = 0, "ep zoom stops at the fitted view");
+   EP_Set_Curve (2);
+   Check (EP_Curve = 2 and then EP_K = 10, "ep_set_curve heart keeps k");
+   EP_Set_Curve (9);
+   Check (EP_Curve = 2, "ep_set_curve rejects 9");
+   EP_Set_Curve (0);
+   EP_Set_K (401);
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

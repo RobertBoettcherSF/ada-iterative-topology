@@ -32,4 +32,17 @@ package Real_Math with Pure is
      with Pre  => X >= 1.0E-30 and then X <= 1.0E30,
           Post => Exponent in -31 .. 30;
 
+   --  Sine and cosine (v0.2), our own: argument reduction by pi/2 in two
+   --  parts (Cody-Waite, fdlibm constants), then fdlibm's kernel polynomials
+   --  on [-pi/4, pi/4]. Only + - * / and Floor, so native = WebAssembly.
+   Two_Pi : constant Real := 6.28318_53071_79586_47692_52867;
+   subtype Angle_Arg is Real range -1.0E6 .. 1.0E6;
+   subtype Unit_Range is Real range -1.0 .. 1.0;
+
+   procedure Sin_Cos (X : Angle_Arg; S, C : out Unit_Range)
+     with Post => abs (S * S + C * C - 1.0) <= 1.0E-14;
+
+   function Sin (X : Angle_Arg) return Unit_Range;
+   function Cos (X : Angle_Arg) return Unit_Range;
+
 end Real_Math;

@@ -47,5 +47,26 @@ WebAssembly.instantiate(bytes, { env }).then(({ instance }) => {
     e.pp_zoom(100, 600, -23);
     trace(`level${k}-moved zoom ${e.pp_zoom_step()}`);
   }
+  e.ep_set_size(390, 520);
+  for (let curve = 0; curve < e.ep_curves(); curve++) {
+    e.ep_set_curve(curve);
+    let s = `epi curve ${curve} err`;
+    for (const k of [1, 3, 10, 30, 100, 401]) s += ` ${k}:${e.ep_error(k, 0)}e${e.ep_error(k, 1)}`;
+    out.push(s);
+    for (const k of [1, 25, 401]) {
+      e.ep_set_k(k);
+      for (const tq of [0, 123457, 500000, 876543]) {
+        const n = e.ep_frame(tq);
+        let sum = 0n;
+        for (let i = 0; i <= n; i++) for (let f = 0; f < 3; f++) sum += BigInt(e.ep_chain(i, f)) * BigInt(i + f + 1);
+        out.push(`epi chain curve ${curve} k ${k} t ${tq} tip ${e.ep_chain(n, 0)} ${e.ep_chain(n, 1)} ratio ${e.ep_tip_ratio_milli()} tone ${e.ep_tone_mhz()} sum ${sum}`);
+      }
+    }
+    let sum = 0n;
+    for (let i = 0; i < e.ep_circles(); i++) sum += BigInt(e.ep_target(i, 0)) * BigInt(i + 1) + BigInt(e.ep_target(i, 1)) * BigInt(i + 2);
+    out.push(`epi target curve ${curve} sum ${sum}`);
+  }
+  e.ep_set_curve(0);
+  e.ep_set_k(e.ep_circles());
   process.stdout.write(out.join("\n") + "\n");
 });

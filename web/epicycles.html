@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="Fourier epicycles: up to 401 turning circles draw the infinity sign. Plain Ada in WebAssembly, step 2 of The Point at Infinity.">
+<title>2 · Fourier epicycles — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+#cv { display: block; width: 100%; touch-action: none; }
+.hint { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: .78rem; color: var(--dim); pointer-events: none; }
+.legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.zoomtag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; }
+.curves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 6px; }
+.curves button { padding: 0 4px; }
+@media (max-width: 359px) { .curves { grid-template-columns: repeat(2, 1fr); } }
+.curves button[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.controls { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; margin: 8px 0 4px; }
+.controls button { font-size: 1.4rem; font-weight: 700; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
+.count { text-align: center; font-size: 1.25rem; font-weight: 700; margin: 2px 0 8px; }
+.playrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px; align-items: center; }
+.playrow label { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--dim); font-size: .9rem; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout .v { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; color: var(--ok); }
+.readout .lbl { font-size: .85rem; color: var(--dim); }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.capnote { text-align: center; margin: 0 0 8px; }
+.capnote[hidden] { display: none; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="turning circles drawing a curve"></canvas>
+    <div class="legend"><span><i style="background:#7c8aa8"></i><span data-t="legendCircles"></span></span><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendTrace"></span></span><span style="color:#5d6b86"><i style="background:#3d4a63"></i><span data-t="legendTarget"></span></span></div>
+    <div class="zoomtag" id="zoomtag"></div>
+    <div class="hint" data-t="hint"></div>
+  </div>
+  <div class="curves" role="group" aria-label="curve">
+    <button class="curve" data-curve="0" data-t="infinity"></button>
+    <button class="curve" data-curve="1" data-t="square"></button>
+    <button class="curve" data-curve="2" data-t="heart"></button>
+    <button class="curve" data-curve="3" data-t="star"></button>
+  </div>
+  <div class="controls">
+    <button id="minus" aria-label="fewer circles">−</button>
+    <input id="k" type="range" min="1" max="401" step="1" value="401" aria-label="circles">
+    <button id="plus" aria-label="more circles">+</button>
+  </div>
+  <div class="count" id="count"></div>
+  <p class="note capnote" id="capnote" data-t="phoneCap" hidden></p>
+  <div class="playrow">
+    <button id="play"></button>
+    <label><span data-t="speed"></span><input id="speed" type="range" min="1" max="10" step="1" value="3" aria-label="speed"></label>
+  </div>
+  <div class="readout" aria-live="polite">
+    <div class="lbl" id="errlbl"></div><div class="v" id="err"></div>
+    <p class="note" id="errnote"></p>
+  </div>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const PAGE = { id: "epicycles", path: "epicycles/", strings: {
+  "en-GB": {
+    title: "2 · Fourier epicycles",
+    lead: "Circles turning on circles can draw any closed curve. Ada splits the curve into 401 turning circles, largest first; add them one by one and watch the drawing lock onto the shape.",
+    hint: "Pinch or wheel to zoom about the centre · double-tap to fit",
+    infinity: "∞ Infinity", square: "Square", heart: "Heart", star: "Star",
+    count: "{k} circles", one: "1 circle", play: "▶ Play", pause: "⏸ Pause", speed: "Speed",
+    legendCircles: "circles", legendTrace: "drawing", legendTarget: "target", zoom: "zoom ×{z}",
+    errLabel: "Largest gap between the drawing and the curve with {k}:",
+    errValue: "{v} of the drawing's half-size", exact: "below 10⁻¹² (exact up to rounding)",
+    errNote: "Every curve is a sum of turning circles; the big ones give the shape, the small ones the corners.",
+    phoneCap: "On a phone the slider stops at {m} circles; a wider screen goes to 401.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>Take 401 points z<sub>0</sub> … z<sub>400</sub> around the curve and treat each as a complex number. The discrete Fourier transform gives one coefficient per frequency f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Each coefficient is a circle of radius |c<sub>f</sub>| that turns f times per loop; chained end to end, the 401 circles pass through every sample exactly (a test checks the error is below 10⁻¹²).</p><p>Ada sorts the circles by size and draws the first k of them, so the error number shows how fast the shape is captured. The heart is a sum of only nine frequencies, so ten circles already draw it exactly; the square and the star need many small circles for their corners.</p><p>No maths library: sine and cosine are Ada code (range reduction by π/2, then short polynomials), using only + − × ÷, so the browser (WebAssembly) and the native program agree to the last bit; a test compares them. The page talks to Ada in integers only (package Host_API); JavaScript draws and plays sound. After you press “Tap for sound”, the tone follows the tip's distance from the centre and a click marks each closed loop.</p>",
+    credit: "Step 2 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> and <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "2 · Fourier-Epizyklen",
+    lead: "Kreise, die auf Kreisen kreisen, können jede geschlossene Kurve zeichnen. Ada zerlegt die Kurve in 401 kreisende Kreise, die größten zuerst; nimm sie nach und nach dazu und sieh zu, wie die Zeichnung die Form trifft.",
+    hint: "Zwei Finger oder Mausrad zoomen um die Mitte · Doppeltippen passt ein",
+    infinity: "∞ Unendlich", square: "Quadrat", heart: "Herz", star: "Stern",
+    count: "{k} Kreise", one: "1 Kreis", play: "▶ Abspielen", pause: "⏸ Pause", speed: "Tempo",
+    legendCircles: "Kreise", legendTrace: "Zeichnung", legendTarget: "Ziel", zoom: "Zoom ×{z}",
+    errLabel: "Größter Abstand zwischen Zeichnung und Kurve mit {k}:",
+    errValue: "{v} der halben Zeichnungsgröße", exact: "unter 10⁻¹² (exakt bis auf Rundung)",
+    errNote: "Jede Kurve ist eine Summe kreisender Kreise; die großen geben die Form, die kleinen die Ecken.",
+    phoneCap: "Auf dem Handy endet der Regler bei {m} Kreisen; ein breiterer Bildschirm geht bis 401.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Nimm 401 Punkte z<sub>0</sub> … z<sub>400</sub> auf der Kurve als komplexe Zahlen. Die diskrete Fourier-Transformation liefert einen Koeffizienten je Frequenz f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Jeder Koeffizient ist ein Kreis mit Radius |c<sub>f</sub>|, der sich f-mal pro Runde dreht; aneinandergehängt laufen die 401 Kreise exakt durch jeden Messpunkt (ein Test prüft: Fehler unter 10⁻¹²).</p><p>Ada sortiert die Kreise nach Größe und zeichnet die ersten k; die Fehlerzahl zeigt, wie schnell die Form getroffen wird. Das Herz ist eine Summe von nur neun Frequenzen, zehn Kreise zeichnen es schon exakt; Quadrat und Stern brauchen viele kleine Kreise für ihre Ecken.</p><p>Keine Mathe-Bibliothek: Sinus und Kosinus sind Ada-Code (Reduktion um π/2, dann kurze Polynome), nur mit + − × ÷, daher stimmen Browser (WebAssembly) und natives Programm bis aufs letzte Bit überein; ein Test vergleicht sie. Die Seite spricht mit Ada nur in ganzen Zahlen (Paket Host_API); JavaScript zeichnet und spielt Ton. Nach „Für Ton tippen“ folgt der Ton dem Abstand der Spitze von der Mitte, und ein Klick markiert jede geschlossene Runde.</p>",
+    credit: "Schritt 2 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> und <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "2 · Epiciclos de Fourier",
+    lead: "Círculos que giran sobre círculos pueden dibujar cualquier curva cerrada. Ada divide la curva en 401 círculos giratorios, los mayores primero; añádelos uno a uno y mira cómo el dibujo se ajusta a la forma.",
+    hint: "Pellizca o usa la rueda para ampliar desde el centro · doble toque para encajar",
+    infinity: "∞ Infinito", square: "Cuadrado", heart: "Corazón", star: "Estrella",
+    count: "{k} círculos", one: "1 círculo", play: "▶ Reproducir", pause: "⏸ Pausa", speed: "Velocidad",
+    legendCircles: "círculos", legendTrace: "dibujo", legendTarget: "objetivo", zoom: "zoom ×{z}",
+    errLabel: "Mayor distancia entre el dibujo y la curva con {k}:",
+    errValue: "{v} del medio tamaño del dibujo", exact: "menos de 10⁻¹² (exacto salvo redondeo)",
+    errNote: "Toda curva es una suma de círculos giratorios; los grandes dan la forma, los pequeños las esquinas.",
+    phoneCap: "En un móvil el control se detiene en {m} círculos; una pantalla más ancha llega a 401.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>Toma 401 puntos z<sub>0</sub> … z<sub>400</sub> de la curva como números complejos. La transformada discreta de Fourier da un coeficiente por frecuencia f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Cada coeficiente es un círculo de radio |c<sub>f</sub>| que gira f veces por vuelta; encadenados, los 401 círculos pasan exactamente por cada muestra (una prueba comprueba un error menor que 10⁻¹²).</p><p>Ada ordena los círculos por tamaño y dibuja los k primeros; el número de error muestra lo rápido que se captura la forma. El corazón es una suma de solo nueve frecuencias, así que diez círculos ya lo dibujan exacto; el cuadrado y la estrella necesitan muchos círculos pequeños para sus esquinas.</p><p>Sin biblioteca matemática: seno y coseno son código Ada (reducción por π/2 y polinomios cortos), solo con + − × ÷, así que el navegador (WebAssembly) y el programa nativo coinciden hasta el último bit; una prueba los compara. La página habla con Ada solo con enteros (paquete Host_API); JavaScript dibuja y suena. Tras pulsar «Toca para activar el sonido», el tono sigue la distancia de la punta al centro y un clic marca cada vuelta cerrada.</p>",
+    credit: "Paso 2 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> y <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "2 · Épicycles de Fourier",
+    lead: "Des cercles qui tournent sur des cercles peuvent dessiner toute courbe fermée. Ada découpe la courbe en 401 cercles tournants, les plus grands d’abord ; ajoutez-les un à un et regardez le dessin épouser la forme.",
+    hint: "Pincer ou molette pour zoomer autour du centre · double tap pour ajuster",
+    infinity: "∞ Infini", square: "Carré", heart: "Cœur", star: "Étoile",
+    count: "{k} cercles", one: "1 cercle", play: "▶ Lecture", pause: "⏸ Pause", speed: "Vitesse",
+    legendCircles: "cercles", legendTrace: "dessin", legendTarget: "cible", zoom: "zoom ×{z}",
+    errLabel: "Plus grand écart entre le dessin et la courbe avec {k} :",
+    errValue: "{v} de la demi-taille du dessin", exact: "sous 10⁻¹² (exact à l’arrondi près)",
+    errNote: "Toute courbe est une somme de cercles tournants ; les grands donnent la forme, les petits les coins.",
+    phoneCap: "Sur un téléphone, le curseur s’arrête à {m} cercles ; un écran plus large va jusqu’à 401.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Prenez 401 points z<sub>0</sub> … z<sub>400</sub> de la courbe comme nombres complexes. La transformée de Fourier discrète donne un coefficient par fréquence f = −200 … 200 : <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Chaque coefficient est un cercle de rayon |c<sub>f</sub>| qui tourne f fois par tour ; mis bout à bout, les 401 cercles passent exactement par chaque point (un test vérifie une erreur sous 10⁻¹²).</p><p>Ada trie les cercles par taille et dessine les k premiers ; le nombre d’erreur montre à quelle vitesse la forme est saisie. Le cœur est une somme de neuf fréquences seulement : dix cercles le dessinent déjà exactement ; le carré et l’étoile demandent beaucoup de petits cercles pour leurs coins.</p><p>Pas de bibliothèque mathématique : sinus et cosinus sont du code Ada (réduction par π/2 puis polynômes courts), avec seulement + − × ÷, si bien que le navigateur (WebAssembly) et le programme natif concordent au dernier bit ; un test les compare. La page parle à Ada en entiers seulement (paquet Host_API) ; JavaScript dessine et joue le son. Après « Touchez pour le son », la tonalité suit la distance de la pointe au centre et un clic marque chaque tour bouclé.</p>",
+    credit: "Étape 2 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> et <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.EP && EP.ready ? { curve: EP.e.ep_curve(), circles: EP.e.ep_k(), max_circles: maxK(), playing: EP.playing,
+    speed: Number(speedIn.value), zoom_step: EP.e.ep_zoom_step(), tone: !!EP.tone, canvas: [EP.w, EP.h] } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const EP = { ready: false, e: null, w: 0, h: 0, tq: 0, loops: 0, playing: false, trace: [], tone: null, last: 0, errK: 0 };
+window.EP = EP;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const kIn = document.getElementById("k"), speedIn = document.getElementById("speed"), playBtn = document.getElementById("play");
+// Phones (< 600 px wide) stop at PHONE_MAX circles; larger screens go to 401.
+const PHONE_MAX = 401;
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function maxK() { return isPhone() ? PHONE_MAX : 401; }
+let dirty = true;
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function num(n) { return Number(n).toLocaleString(lang); }
+
+function resize() {
+  const w = Math.max(200, Math.floor(document.getElementById("stage").clientWidth));
+  const h = Math.floor(Math.min(w * 0.8, Math.max(240, innerHeight * 0.5)));
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  EP.w = w; EP.h = h;
+  if (EP.ready) { EP.e.ep_set_size(w, h); applyCap(); clearTrace(); }
+}
+function clearTrace() { EP.trace = []; if (!EP.playing) fullTrace(); dirty = true; }
+// The whole loop of the current drawing (shown when paused).
+function fullTrace() {
+  const e = EP.e, pts = [];
+  for (let i = 0; i <= 400; i++) { const n = e.ep_frame(Math.round(i * 1e6 / 401) % 1000000); pts.push([e.ep_chain(n, 0) / 16, e.ep_chain(n, 1) / 16, i * 2494]); }
+  EP.trace = pts;
+  e.ep_frame(EP.tq);
+}
+function applyCap() {
+  const m = maxK();
+  kIn.max = String(m);
+  const cap = document.getElementById("capnote");
+  cap.hidden = m === 401; cap.textContent = fmt(t("phoneCap"), { m });
+  if (EP.e.ep_k() > m) setK(m);
+}
+function refreshText() {
+  const e = EP.e, k = e.ep_k();
+  kIn.value = k;
+  document.getElementById("count").textContent = k === 1 ? t("one") : fmt(t("count"), { k: num(k) });
+  document.querySelectorAll(".curve").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.curve) === e.ep_curve())));
+  playBtn.textContent = EP.playing ? t("pause") : t("play");
+  const m = e.ep_error(k, 0), x = e.ep_error(k, 1);
+  document.getElementById("errlbl").textContent = fmt(t("errLabel"), { k: k === 1 ? t("one") : fmt(t("count"), { k: num(k) }) });
+  let v;
+  if (m === 0 || x <= -12) v = t("exact");
+  else {
+    const val = m / 100 * Math.pow(10, x);
+    v = fmt(t("errValue"), { v: x >= -4 ? (val * 100).toLocaleString(lang, { maximumSignificantDigits: 3 }) + " %" : (m / 100).toLocaleString(lang, { minimumFractionDigits: 2 }) + "·10" + String(x).replace(/-/g, "⁻").replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]) });
+  }
+  document.getElementById("err").textContent = v;
+  EP.err = { mantissa: m, exponent: x };
+  document.getElementById("errnote").textContent = t("errNote");
+}
+function setK(k) {
+  const e = EP.e;
+  k = Math.max(1, Math.min(maxK(), k));
+  if (k === e.ep_k()) return;
+  e.ep_set_k(k); event("circles", { k });
+  clearTrace(); refreshText();
+}
+function setCurve(c) {
+  EP.e.ep_set_curve(c); event("curve", { c });
+  clearTrace(); refreshText();
+}
+PAGE.onLang = () => { if (EP.ready) { applyCap(); refreshText(); } };
+
+// Sound: only after "Tap for sound" on this page (the iPhone-proven unlock).
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+function updateTone() {
+  if (EP.playing && soundReady()) {
+    const f = EP.e.ep_tone_mhz() / 1000, c = AUDIO.ctx;
+    if (!EP.tone) {
+      playbackSession();
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.035, c.currentTime + 0.2);
+      o.connect(g); g.connect(AUDIO.master); o.start();
+      EP.tone = { o, g }; AUDIO.last = "tone"; AUDIO.count++;
+    }
+    EP.tone.o.frequency.setTargetAtTime(f, c.currentTime, 0.05);
+    EP.toneHz = f;
+  } else stopTone();
+}
+function stopTone() {
+  const tn = EP.tone;
+  if (!tn) return;
+  EP.tone = null;
+  const t0 = AUDIO.ctx.currentTime;
+  tn.g.gain.cancelScheduledValues(t0); tn.g.gain.setValueAtTime(Math.max(0.0001, tn.g.gain.value), t0);
+  tn.g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); tn.o.stop(t0 + 0.2);
+}
+function loopClick() { if (soundReady()) { EP.clicks = (EP.clicks || 0) + 1; withAudio("click", (c, t0) => tone(c, t0, 1500, 0.04, "square", 0.04)); } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopTone(); });
+
+function setPlaying(p) {
+  EP.playing = p; event(p ? "play" : "pause");
+  EP.last = performance.now();
+  if (p) EP.trace = []; else { stopTone(); fullTrace(); }
+  refreshText(); dirty = true;
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!EP.ready) return;
+  const e = EP.e;
+  if (EP.playing) {
+    const loopSeconds = 30 / Number(speedIn.value);
+    const dt = Math.max(0, Math.min(0.1, (now - EP.last) / 1000));   // rAF time can be older than EP.last
+    let tq = EP.tq + Math.round(dt / loopSeconds * 1e6);
+    if (tq >= 1000000) { tq -= 1000000; EP.loops++; loopClick(); event("loop", { n: EP.loops }); }
+    EP.tq = tq; dirty = true;
+  }
+  EP.last = now;
+  if (!dirty) return;
+  dirty = false; countFrame();
+  const n = e.ep_frame(EP.tq);
+  if (n < 1) return;
+  if (EP.playing) {
+    const p = EP.loops * 1e6 + EP.tq;
+    EP.trace.push([e.ep_chain(n, 0) / 16, e.ep_chain(n, 1) / 16, p]);
+    while (EP.trace.length > 2 && p - EP.trace[0][2] > 995000) EP.trace.shift();
+  }
+  ctx.clearRect(0, 0, EP.w, EP.h);
+  // target curve, faint
+  ctx.strokeStyle = "#3d4a63"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 0; i <= 401; i++) { const j = i % 401, x = e.ep_target(j, 0) / 16, y = e.ep_target(j, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+  // circles (those under a third of a pixel are invisible and skipped) and arms
+  ctx.strokeStyle = "rgba(124,138,168,0.55)"; ctx.lineWidth = 1; ctx.beginPath();
+  let drawn = 0;
+  for (let i = 1; i <= n; i++) {
+    const r = e.ep_chain(i, 2) / 16;
+    if (r < 0.33) continue;
+    const cx = e.ep_chain(i - 1, 0) / 16, cy = e.ep_chain(i - 1, 1) / 16;
+    ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, 2 * Math.PI); drawn++;
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(200,210,230,0.7)"; ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const x = e.ep_chain(i, 0) / 16, y = e.ep_chain(i, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+  // the drawing
+  ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.beginPath();
+  EP.trace.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  ctx.stroke();
+  const tx = e.ep_chain(n, 0) / 16, ty = e.ep_chain(n, 1) / 16;
+  ctx.fillStyle = "#ffb36b"; ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, 2 * Math.PI); ctx.fill();
+  EP.drawnCircles = drawn;
+  const z = e.ep_zoom_step();
+  document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: Math.pow(2, z / 16).toLocaleString(lang, { maximumFractionDigits: 1 }) });
+  updateTone();
+}
+
+// ---- Touch: pinch and wheel zoom about the centre; double tap fits ----
+const pointers = new Map();
+let pinch = null, zoomRest = 0, lastTap = { t: 0, x: 0, y: 0 }, moved = 0;
+function local(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function zoom(d16) {
+  zoomRest += d16;
+  const i = Math.trunc(zoomRest);
+  if (i) { const z0 = EP.e.ep_zoom_step(); EP.e.ep_zoom(i); zoomRest -= i; if (EP.e.ep_zoom_step() !== z0) clearTrace(); }
+}
+function pinchDist() { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; }
+cv.addEventListener("pointerdown", (ev) => {
+  if (!EP.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic or already gone */ }
+  pointers.set(ev.pointerId, local(ev)); moved = 0;
+  if (pointers.size === 2) pinch = pinchDist();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  moved += Math.hypot(p[0] - old[0], p[1] - old[1]);
+  if (pointers.size === 2 && pinch) { const d = pinchDist(); zoom(16 * Math.log2(d / pinch)); pinch = d; moved += 99; }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom_step: EP.e.ep_zoom_step() }); pinch = null; }
+  if (pointers.size === 0 && moved < 10 && ev.type === "pointerup") {
+    const now = performance.now();
+    if (now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 30) {
+      EP.e.ep_zoom(-10000); zoomRest = 0; clearTrace(); event("double_tap_fit"); lastTap.t = 0;
+    } else lastTap = { t: now, x: p[0], y: p[1] };
+  }
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("gesturestart", (ev) => ev.preventDefault());
+cv.addEventListener("wheel", (ev) => { if (!EP.ready) return; ev.preventDefault(); zoom(Math.max(-16, Math.min(16, -ev.deltaY / 12))); }, { passive: false });
+cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+
+document.querySelectorAll(".curve").forEach((b) => b.addEventListener("click", () => setCurve(Number(b.dataset.curve))));
+document.getElementById("minus").addEventListener("click", () => setK(EP.e.ep_k() - 1));
+document.getElementById("plus").addEventListener("click", () => setK(EP.e.ep_k() + 1));
+kIn.addEventListener("input", () => setK(Number(kIn.value)));
+playBtn.addEventListener("click", () => setPlaying(!EP.playing));
+speedIn.addEventListener("input", () => event("speed", { s: Number(speedIn.value) }));
+window.addEventListener("keydown", (ev) => {
+  if (!EP.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" && ev.key === " ") return;
+  const k = ev.key, c = ev.code;
+  if (k === "+" || k === "=" || c === "NumpadAdd") zoom(8);
+  else if (k === "-" || c === "NumpadSubtract") zoom(-8);
+  else if (k === "ArrowRight") setK(EP.e.ep_k() + 1);
+  else if (k === "ArrowLeft") setK(EP.e.ep_k() - 1);
+  else if (k === " ") { ev.preventDefault(); setPlaying(!EP.playing); }
+  else if (k === "0" || c === "Digit0" || c === "Numpad0") { EP.e.ep_zoom(-10000); clearTrace(); }
+});
+window.addEventListener("resize", resize);
+
+// ---- Start: instantiate from bytes, so any MIME label works ----
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    EP.e = instance.exports;
+    EP.e.it_init();
+    EP.ready = true;
+    resize();
+    EP.playing = !reducedMotion();     // reduced motion: start paused, whole drawing shown
+    if (!EP.playing) fullTrace();
+    refreshText();
+    event("ready", { abi: EP.e.it_abi_version(), version: EP.e.it_version_major() + "." + EP.e.it_version_minor() + "." + EP.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "epicycles/index.html", 0);
+    document.getElementById("errnote").textContent = t("loadError") + " " + err;
+  }
+  EP.last = performance.now();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

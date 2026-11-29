@@ -3,6 +3,7 @@ with Iterative_Topology;
 with Polygon_Pi;         use Polygon_Pi;
 with Polygon_View;       use Polygon_View;
 with Pi_Sound;
+with Epicycles;
 with Real_Math;          use Real_Math;
 
 package body Host_API is
@@ -20,7 +21,23 @@ package body Host_API is
    Ready : Boolean := False;
    State : Page_State;
 
-   function ABI_Version return Integer is (3);
+   --  Epicycles page state (v0.2).
+   Ep_Max_Zoom : constant := 64;
+   type Chain_Points is array (Epicycles.Chain_Length) of Epicycles.Point;
+   type Epicycle_State is record
+      Kind  : Epicycles.Curve_Kind := Epicycles.Infinity;
+      W     : Epicycles.Twiddles;
+      S     : Epicycles.Samples;
+      C     : Epicycles.Circles;
+      K     : Epicycles.Circle_Count := Epicycles.N;
+      Wd    : Pixels := 390;
+      Ht    : Pixels := 390;
+      Zoom  : Integer range 0 .. Ep_Max_Zoom := 0;
+      Chain : Chain_Points;            --  model coordinates, 0 .. K
+   end record;
+   Ep : Epicycle_State;
+
+   function ABI_Version return Integer is (4);
    function Version_Major return Integer is (Iterative_Topology.Version_Major);
    function Version_Minor return Integer is (Iterative_Topology.Version_Minor);
    function Version_Patch return Integer is (Iterative_Topology.Version_Patch);
@@ -34,6 +51,15 @@ package body Host_API is
       State.Level := 0;
       State.Segs := [others => (others => 0)];
       State.Last := (Count => 0, Level => 0, Stride => 1, Error_Mpx => 0);
+      Ep.Kind := Epicycles.Infinity;
+      Ep.W := Epicycles.Make_Twiddles;
+      Ep.S := Epicycles.Sample (Ep.Kind);
+      Ep.C := Epicycles.Transform (Ep.S, Ep.W);
+      Ep.K := Epicycles.N;
+      Ep.Wd := 390;
+      Ep.Ht := 390;
+      Ep.Zoom := 0;
+      Ep.Chain := [others => (0.0, 0.0)];
       Ready := True;
    end Init;
 
@@ -259,5 +285,138 @@ package body Host_API is
 
    function PP_Drone_Mhz return Integer is
      (if Ready then Pi_Sound.Drone_Millihertz (State.View.Zoom) else -1);
+
+   ---------------------------------------------------------------------
+   --  Epicycles
+   ---------------------------------------------------------------------
+
+   function EP_Curves return Integer is
+     (Epicycles.Curve_Kind'Pos (Epicycles.Curve_Kind'Last) + 1);
+
+   procedure EP_Set_Curve (Kind : Integer) is
+   begin
+      if Ready and then Kind in 0 .. EP_Curves - 1 then
+         Ep.Kind := Epicycles.Curve_Kind'Val (Kind);
+         Ep.S := Epicycles.Sample (Ep.Kind);
+         Ep.C := Epicycles.Transform (Ep.S, Ep.W);
+      end if;
+   end EP_Set_Curve;
+
+   function EP_Curve return Integer is
+     (if Ready then Epicycles.Curve_Kind'Pos (Ep.Kind) else -1);
+
+   function EP_Circles return Integer is (Epicycles.N);
+
+   procedure EP_Set_K (K : Integer) is
+   begin
+      if Ready and then K in Epicycles.Circle_Count then
+         Ep.K := K;
+      end if;
+   end EP_Set_K;
+
+   function EP_K return Integer is (if Ready then Ep.K else -1);
+
+   procedure EP_Set_Size (W, H : Integer) is
+   begin
+      if Ready and then W in Pixels and then H in Pixels then
+         Ep.Wd := W;
+         Ep.Ht := H;
+      end if;
+   end EP_Set_Size;
+
+   procedure EP_Zoom (D : Integer) is
+   begin
+      if Ready and then D in -10_000 .. 10_000 then
+         Ep.Zoom := Integer'Max (0, Integer'Min (Ep_Max_Zoom, Ep.Zoom + D));
+      end if;
+   end EP_Zoom;
+
+   function EP_Zoom_Step return Integer is (if Ready then Ep.Zoom else -1);
+
+   --  Pixels per unit: the square -1 .. 1 fills 76 % of the shorter side.
+   function Ep_Scale return Real is
+     (0.38 * Real (Integer'Min (Ep.Wd, Ep.Ht)) * Pow2 (Ep.Zoom));
+
+   function To_Sub (V : Real) return Integer is
+     (Integer (Floor (Real'Max (-1.0E7, Real'Min (1.0E7, 16.0 * V)) + 0.5)));
+
+   function Screen (P : Epicycles.Point; Field : Integer) return Integer is
+     (if Field = 0 then To_Sub (Real (Ep.Wd) / 2.0 + P.X * Ep_Scale)
+      else To_Sub (Real (Ep.Ht) / 2.0 - P.Y * Ep_Scale));
+
+   function EP_Frame (Tq : Integer) return Integer is
+   begin
+      if not Ready or else Tq not in 0 .. 999_999 then
+         return -1;
+      end if;
+      declare
+         T : constant Real := Real (Tq) / 1_000_000.0;
+         P : Epicycles.Point := (0.0, 0.0);
+      begin
+         Ep.Chain (0) := P;
+         for I in 1 .. Ep.K loop
+            declare
+               Sn, Co : Unit_Range;
+               Ci     : Epicycles.Circle renames Ep.C (I);
+            begin
+               Sin_Cos (Two_Pi * Real (Ci.Freq) * T, Sn, Co);
+               P := (X => P.X + Ci.Re * Co - Ci.Im * Sn, Y => P.Y + Ci.Re * Sn + Ci.Im * Co);
+               Ep.Chain (I) := P;
+            end;
+         end loop;
+      end;
+      return Ep.K;
+   end EP_Frame;
+
+   function EP_Chain (I, Field : Integer) return Integer is
+   begin
+      if not Ready or else I not in 0 .. Ep.K or else Field not in 0 .. 2 then
+         return -1;
+      elsif Field = 2 then
+         return (if I = 0 then 0 else To_Sub (Ep.C (I).Radius * Ep_Scale));
+      else
+         return Screen (Ep.Chain (I), Field);
+      end if;
+   end EP_Chain;
+
+   function EP_Target (I, Field : Integer) return Integer is
+     (if Ready and then I in Epicycles.Sample_Index and then Field in 0 .. 1
+      then Screen (Ep.S (I), Field) else -1);
+
+   function EP_Error (K, Part : Integer) return Integer is
+   begin
+      if not Ready or else K not in Epicycles.Circle_Count or else Part not in 0 .. 1 then
+         return -1;
+      end if;
+      declare
+         E : constant Real := Real'Min (1.0E30, Epicycles.Max_Error (Ep.C, K, Ep.S, Ep.W));
+         M : Mantissa_3;
+         X : Integer;
+      begin
+         if E < 1.0E-30 then
+            return (if Part = 0 then 0 else -99);
+         end if;
+         To_Scientific (E, M, X);
+         return (if Part = 0 then M else X);
+      end;
+   end EP_Error;
+
+   function EP_Tip_Ratio_Milli return Integer is
+   begin
+      if not Ready then
+         return -1;
+      end if;
+      declare
+         R   : constant Real := Epicycles.Reach (Ep.C, Ep.K);
+         Tip : constant Epicycles.Point := Ep.Chain (Ep.K);
+         D   : constant Real := Sqrt (Real'Min (Max_Sqrt_Arg, Tip.X * Tip.X + Tip.Y * Tip.Y));
+      begin
+         return (if R <= 0.0 then 0
+                 else Integer (Floor (1000.0 * Real'Min (1.0, D / R) + 0.5)));
+      end;
+   end EP_Tip_Ratio_Milli;
+
+   function EP_Tone_Mhz return Integer is
+     (if Ready then Epicycles.Tone_Millihertz (EP_Tip_Ratio_Milli) else -1);
 
 end Host_API;

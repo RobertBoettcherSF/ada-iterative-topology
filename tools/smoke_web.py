@@ -112,6 +112,98 @@ def report(page, tag, via_key):
     return data
 
 
+def epicycles(page, tag, phone, browser_name, w):
+    """Item 2 (v0.2): reached from the hub's second Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(1).click()
+    page.wait_for_function("window.EP && EP.ready", timeout=15000)
+    tag = tag + " epi"
+    check(page.url.endswith("/docs/epicycles/"), tag + ": hub links to epicycles/")
+    common(page, tag)
+    e = "EP.e."
+    check(page.evaluate(e + "ep_curve()") == 0 and page.evaluate(e + "ep_k()") == 401, tag + ": infinity with 401 circles by default")
+    check(page.locator("#count").inner_text() == "401 circles", tag + ": 401 circles label")
+    check(page.locator(".curve[data-curve='0']").get_attribute("aria-pressed") == "true", tag + ": Infinity button pressed")
+    check(page.evaluate("EP.playing") is True, tag + ": plays on load")
+    page.wait_for_timeout(300)
+    check(page.evaluate("EP.tone") is None, tag + ": no tone before Tap for sound (even after other taps)")
+    # sound: Tap for sound, then a tone while playing and a click per closed loop
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    try:
+        page.wait_for_function("AUDIO.test && AUDIO.ctx.state === 'running' && EP.tone", timeout=6000)
+    except Exception:
+        pass
+    check(page.evaluate("!!EP.tone && EP.toneHz >= 196 && EP.toneHz <= 588"), tag + ": tone follows the tip after Tap for sound (" + str(page.evaluate("EP.toneHz")) + " Hz)")
+    page.evaluate("() => { const s = document.getElementById('speed'); s.value = '10'; s.dispatchEvent(new Event('input')); }")
+    loops0 = page.evaluate("EP.loops")
+    try:
+        page.wait_for_function(f"EP.loops > {loops0} && EP.trace.length > 60", timeout=8000)
+    except Exception:
+        pass
+    check(page.evaluate("EP.loops") > loops0 and page.evaluate("EP.clicks || 0") >= 1, tag + ": a loop closes with a click")
+    page.wait_for_timeout(1500)
+    box = page.evaluate("""() => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const [x, y] of EP.trace) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      return { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2 - EP.w / 2, cy: (y0 + y1) / 2 - EP.h / 2, n: EP.trace.length }; }""")
+    check(box["n"] > 60 and box["w"] > 2.4 * box["h"] and abs(box["cx"]) <= 3 and abs(box["cy"]) <= 3,
+          tag + ": the drawing is a centred infinity sign " + json.dumps(box))
+    page.screenshot(path=os.path.join(SHOTS, f"epi-{browser_name}-{w}.png"), full_page=False)
+    # error falls with k
+    errs = []
+    for k in (1, 10, 100):
+        page.evaluate(f"() => {{ const s = document.getElementById('k'); s.value = '{k}'; s.dispatchEvent(new Event('input')); }}")
+        m, x = page.evaluate("[EP.err.mantissa, EP.err.exponent]")
+        errs.append(m / 100 * 10 ** x if m else 0)
+    check(errs[0] > errs[1] > errs[2] and errs[0] > 0.1, tag + ": error falls with more circles " + json.dumps(errs))
+    page.locator("#plus").click()
+    check(page.evaluate(e + "ep_k()") == 101 and page.locator("#count").inner_text() == "101 circles", tag + ": + adds a circle")
+    page.locator("#minus").click()
+    check(page.evaluate(e + "ep_k()") == 100, tag + ": − removes a circle")
+    page.locator(".curve[data-curve='2']").click()
+    page.evaluate("() => { const s = document.getElementById('k'); s.value = '10'; s.dispatchEvent(new Event('input')); }")
+    check(page.evaluate(e + "ep_curve()") == 2 and "10⁻¹²" in page.locator("#err").inner_text(),
+          tag + ": heart is exact with 10 circles")
+    for c in (1, 3, 0):
+        page.locator(f".curve[data-curve='{c}']").click()
+        check(page.evaluate(e + "ep_curve()") == c and page.locator(f".curve[data-curve='{c}']").get_attribute("aria-pressed") == "true",
+              tag + f": curve button {c}")
+    page.evaluate("() => { const s = document.getElementById('k'); s.value = '401'; s.dispatchEvent(new Event('input')); }")
+    # pinch zooms about the centre; double tap fits
+    def target_centre():
+        return page.evaluate("""() => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+          for (let i = 0; i < 401; i++) { const x = EP.e.ep_target(i, 0) / 16, y = EP.e.ep_target(i, 1) / 16;
+            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+          return Math.max(Math.abs((x0 + x1) / 2 - EP.w / 2), Math.abs((y0 + y1) / 2 - EP.h / 2)); }""")
+    c0 = target_centre()
+    touch(page, "pointerdown", [[1, 120, 150], [2, 180, 150]])
+    for k in range(1, 6):
+        touch(page, "pointermove", [[1, 120 - 8 * k, 150 + 4 * k], [2, 180 + 8 * k, 150 + 4 * k]])
+    touch(page, "pointerup", [[1, 80, 170], [2, 220, 170]])
+    check(page.evaluate(e + "ep_zoom_step()") > 8 and target_centre() <= max(1.0, c0 + 0.5), tag + ": pinch zooms about the centre")
+    page.wait_for_timeout(400)
+    for _ in range(2):
+        touch(page, "pointerdown", [[3, 150, 150]])
+        touch(page, "pointerup", [[3, 150, 150]])
+    check(page.evaluate(e + "ep_zoom_step()") == 0, tag + ": double tap fits")
+    page.locator("#play").click()
+    page.wait_for_timeout(300)
+    check(page.evaluate("EP.playing") is False and page.evaluate("EP.tone") is None and page.evaluate("EP.trace.length") >= 400,
+          tag + ": pause stops the tone and shows the whole drawing")
+    page.locator("#play").click()
+    check(page.evaluate("EP.playing") is True, tag + ": play resumes")
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("curve") == 0 and st.get("circles") == 401 and st.get("playing") is True and st.get("speed") == 10,
+          tag + ": report settings " + json.dumps(st))
+    au = data.get("audio", {})
+    check((au.get("tap_sound_test") or {}).get("web_audio_tone") is True and au.get("state") == "running",
+          tag + ": report has the tap-for-sound outcome and a running context")
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -155,13 +247,15 @@ def run(pw, browser_name, base):
         check("🔊" in page.locator("#tap-sound").inner_text(), tag + " hub: button shows sound on")
         check(page.locator("#steps li").count() == 8, tag + " hub: 8 steps")
         page.locator(".flag[data-lang=de]").click()
-        check("Öffnen" in page.locator("a.go").inner_text(), tag + " hub: German labels")
+        check("Öffnen" in page.locator("a.go").first.inner_text(), tag + " hub: German labels")
         page.wait_for_timeout(100)
         check(page.evaluate("AUDIO.last") == "chime:de", tag + " hub: flag plays the German chime")
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        page.locator("a.go").click()
+        check(page.locator("a.go").count() == 2 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/",
+              tag + " hub: steps 1 and 2 are open, step 2 links to epicycles/")
+        page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
 
@@ -263,6 +357,7 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=fr]").click()
         check("côtés" in page.locator("#sides").inner_text(), tag + " pi: French labels")
         page.locator(".flag[data-lang=en-GB]").click()
+        epicycles(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -273,12 +368,18 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/pi/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.evaluate("IT.e.pp_sides(17)") == 786432, f"{browser_name}: wasm served as {label}")
+        page.goto(base + f"/docs/epicycles/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.EP && EP.ready", timeout=15000)
+        check(page.evaluate("EP.e.ep_circles()") == 401, f"{browser_name}: epicycles with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
     page.goto(base + "/docs/pi/index.html")
     page.wait_for_function("window.IT && IT.ready", timeout=15000)
     check(page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches"), f"{browser_name}: reduced motion respected")
+    page.goto(base + "/docs/epicycles/index.html")
+    page.wait_for_function("window.EP && EP.ready", timeout=15000)
+    check(page.evaluate("EP.playing") is False and page.evaluate("EP.trace.length") >= 400, f"{browser_name}: epicycles start paused under reduced motion, whole drawing shown")
     ctx.close()
     browser.close()
 

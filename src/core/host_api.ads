@@ -100,4 +100,47 @@ package Host_API is
    function PP_Drone_Mhz return Integer
      with Export, Convention => C, External_Name => "pp_drone_mhz";
 
+   --  Item 2, epicycles (v0.2). Curves 0 infinity, 1 square, 2 heart, 3 star.
+   --  Screen coordinates are in sixteenths of a pixel; the drawing is
+   --  centred in the canvas and zooms about its middle (0 .. 64 sixteenths
+   --  of an octave).
+   function EP_Curves return Integer
+     with Export, Convention => C, External_Name => "ep_curves";
+   procedure EP_Set_Curve (Kind : Integer)
+     with Export, Convention => C, External_Name => "ep_set_curve";
+   function EP_Curve return Integer
+     with Export, Convention => C, External_Name => "ep_curve";
+   function EP_Circles return Integer
+     with Export, Convention => C, External_Name => "ep_circles";
+   procedure EP_Set_K (K : Integer)
+     with Export, Convention => C, External_Name => "ep_set_k";
+   function EP_K return Integer
+     with Export, Convention => C, External_Name => "ep_k";
+   procedure EP_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "ep_set_size";
+   procedure EP_Zoom (D : Integer)
+     with Export, Convention => C, External_Name => "ep_zoom";
+   function EP_Zoom_Step return Integer
+     with Export, Convention => C, External_Name => "ep_zoom_step";
+   --  Compute the chain at time Tq / 1_000_000 of a loop; returns K.
+   function EP_Frame (Tq : Integer) return Integer
+     with Export, Convention => C, External_Name => "ep_frame";
+   --  Chain point I (0 centre .. K tip), field 0 x, 1 y; field 2: radius of
+   --  circle I (1 .. K), drawn around point I - 1.
+   function EP_Chain (I, Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "ep_chain";
+   --  Sample point I (0 .. 400) of the target curve, field 0 x, 1 y.
+   function EP_Target (I, Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "ep_target";
+   --  Largest distance from the K-circle drawing to the samples, as a
+   --  fraction of the drawing's half-size: part 0 mantissa (100 .. 999),
+   --  1 exponent; mantissa 0, exponent -99 when it is below 1e-30.
+   function EP_Error (K, Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "ep_error";
+   --  Tip distance from the centre / reach, times 1000; and its tone (mHz).
+   function EP_Tip_Ratio_Milli return Integer
+     with Export, Convention => C, External_Name => "ep_tip_ratio_milli";
+   function EP_Tone_Mhz return Integer
+     with Export, Convention => C, External_Name => "ep_tone_mhz";
+
 end Host_API;

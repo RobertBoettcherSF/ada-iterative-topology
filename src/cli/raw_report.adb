@@ -62,6 +62,9 @@ package body Raw_Report is
 
    type Level_List is array (Positive range <>) of Integer;
    Scenario_Levels : constant Level_List := [0, 3, 9, 17];
+   Count_Levels    : constant Level_List := [1, 3, 10, 30, 100, 401];
+   Chain_Counts    : constant Level_List := [1, 25, 401];
+   Times           : constant Level_List := [0, 123_457, 500_000, 876_543];
 
    procedure Print is
    begin
@@ -89,6 +92,46 @@ package body Raw_Report is
          PP_Zoom (100, 600, -23);
          Trace_Line ("level" & Img (K) & "-moved zoom " & Img (PP_Zoom_Step));
       end loop;
+      --  Epicycles (v0.2): errors and chain checksums for every curve.
+      EP_Set_Size (390, 520);
+      for Curve in 0 .. EP_Curves - 1 loop
+         EP_Set_Curve (Curve);
+         Put ("epi curve " & Img (Curve) & " err");
+         for K of Count_Levels loop
+            Put (" " & Img (K) & ":" & Img (EP_Error (K, 0)) & "e" & Img (EP_Error (K, 1)));
+         end loop;
+         New_Line;
+         for K of Chain_Counts loop
+            EP_Set_K (K);
+            for Tq of Times loop
+               declare
+                  N   : constant Integer := EP_Frame (Tq);
+                  Sum : Long_Long_Integer := 0;
+               begin
+                  for I in 0 .. N loop
+                     for F in 0 .. 2 loop
+                        Sum := Sum + Long_Long_Integer (EP_Chain (I, F)) * Long_Long_Integer (I + F + 1);
+                     end loop;
+                  end loop;
+                  Put_Line ("epi chain curve " & Img (Curve) & " k " & Img (K) & " t " & Img (Tq)
+                            & " tip " & Img (EP_Chain (N, 0)) & " " & Img (EP_Chain (N, 1))
+                            & " ratio " & Img (EP_Tip_Ratio_Milli) & " tone " & Img (EP_Tone_Mhz)
+                            & " sum " & LImg (Sum));
+               end;
+            end loop;
+         end loop;
+         declare
+            Sum : Long_Long_Integer := 0;
+         begin
+            for I in 0 .. EP_Circles - 1 loop
+               Sum := Sum + Long_Long_Integer (EP_Target (I, 0)) * Long_Long_Integer (I + 1)
+                          + Long_Long_Integer (EP_Target (I, 1)) * Long_Long_Integer (I + 2);
+            end loop;
+            Put_Line ("epi target curve " & Img (Curve) & " sum " & LImg (Sum));
+         end;
+      end loop;
+      EP_Set_Curve (0);
+      EP_Set_K (EP_Circles);
    end Print;
 
 end Raw_Report;

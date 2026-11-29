@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<meta name="stamp" content="v0.1 b20261129-2230 0d217cc">
+<meta name="stamp" content="v0.1.1 b20261129-2350 8ce82e4">
 <meta name="description" content="Archimedes squeezes pi between polygons: Plain Ada in WebAssembly, step 1 of The Point at Infinity.">
 <title>1 · Archimedes' π — ada-iterative-topology</title>
 <style>
@@ -46,7 +46,12 @@ code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 .stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
 #cv { display: block; width: 100%; touch-action: none; cursor: grab; }
 #cv:active { cursor: grabbing; }
-.hint { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: .78rem; color: var(--dim); pointer-events: none; }
+.hint { font-size: .78rem; color: var(--dim); margin: 4px 2px 0; }
+#mag { position: absolute; right: 8px; bottom: 8px; width: clamp(110px, 36%, 190px); aspect-ratio: 1; background: #05070c;
+  border: 1.5px solid #e8ecf4; border-radius: 10px; pointer-events: none; }
+.maglabel { position: absolute; right: 12px; font-size: .72rem; color: var(--dim); pointer-events: none; text-align: right; }
+.gap { margin-top: 8px; font-size: .9rem; }
+.gap sup { font-size: .7em; }
 .legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
 .zoomtag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; }
@@ -74,6 +79,7 @@ th:first-child, td:first-child { text-align: right; }
 <body>
 <div id="newer" class="banner" hidden><span data-t="newer"></span> <span id="newer-stamp" class="mono"></span><button id="newer-reload" data-t="reload"></button></div>
 <div id="crash" class="banner" hidden><span data-t="crash"></span><button id="crash-ok" data-t="dismiss"></button></div>
+<div id="ios-hint" class="banner" hidden><span data-t="iosHint"></span><button id="ios-hint-ok" data-t="dismiss"></button></div>
 <header class="bar">
   <h1><a href="../" data-t="title"></a></h1>
   <div class="tools">
@@ -92,8 +98,10 @@ th:first-child, td:first-child { text-align: right; }
     <canvas id="cv" aria-label="polygons and circle"></canvas>
     <div class="legend"><span><i style="background:#9aa6bd"></i><span data-t="legendCircle"></span></span><span class="in"><i style="background:#7cc4ff"></i><span data-t="legendInner"></span></span><span class="out"><i style="background:#ffb36b"></i><span data-t="legendOuter"></span></span></div>
     <div class="zoomtag" id="zoomtag"></div>
-    <div class="hint" data-t="hint"></div>
+    <canvas id="mag" aria-label="magnifier"></canvas>
+    <div class="maglabel" id="maglabel"></div>
   </div>
+  <div class="hint" data-t="hint"></div>
   <div class="controls">
     <button id="minus" aria-label="halve">−</button>
     <input id="level" type="range" min="0" max="17" step="1" value="0" aria-label="doublings">
@@ -106,6 +114,7 @@ th:first-child, td:first-child { text-align: right; }
     <div class="lbl" style="margin-top:6px">π = 3.14159265358979…</div>
     <div class="lbl in" style="margin-top:6px" data-t="inside"></div><div class="v" id="vin"></div>
     <p class="note" id="agreed"></p>
+    <p class="gap" id="gap"></p>
     <p class="note" id="drawnote"></p>
   </div>
   <details>
@@ -139,9 +148,12 @@ th:first-child, td:first-child { text-align: right; }
 "use strict";
 const PAGE = { id: "pi", path: "pi/", strings: {
   "en-GB": {
+    mag: "magnifier: edge ×{z}",
+    gap: "Gap between the polygons: {r} of the radius · {px} px on screen · {m} px in the magnifier.",
+    ratio: " One doubling shrank it ×{x}.",
     title: "1 · Archimedes' π",
     lead: "Put one polygon inside a circle and one around it. Each time you double their sides, π is squeezed tighter between them. Seventeen doublings take the hexagon to 786,432 sides.",
-    hint: "Drag to move · pinch or wheel to zoom · double-tap for the whole circle",
+    hint: "Drag to move · pinch or wheel to zoom · double-tap for the whole circle · the magnifier always shows one edge up close",
     sides: "{n} sides", zoomEdge: "Zoom to an edge", reset: "Whole circle",
     inside: "Inside polygon: half its perimeter", outside: "Outside polygon: half its perimeter",
     agreed: "Both bounds agree on {d} digits, so these are π's digits.",
@@ -151,13 +163,16 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "All 18 doublings", colSides: "sides", colInside: "inside", colOutside: "outside", colDigits: "digits",
     foldTitle: "How it works: formulas and engineering", home: "All steps",
     loadError: "The Ada core did not load:",
-    foldBody: "<p>The circle has radius 1, so its half-perimeter is π. Start with the hexagon: inside 3, outside 2√3. Each doubling uses Archimedes' rule in its Borchardt–Pfaff form: <code>outside′ = 2·outside·inside / (outside + inside)</code>, then <code>inside′ = √(outside′·inside)</code>. These equal n·sin(π/n) and n·tan(π/n), but no value of π goes in.</p><p>Corners need no trigonometry either: every angle is 60° halved again and again, so <code>cos(θ/2) = √((1 + cos θ)/2)</code> and <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. A corner is at most 32 such rotations. Far zooms draw the circle as a polygon whose corners are less than ¼ px off.</p><p>Numbers are IEEE 64-bit floating point using only + − × ÷ and a home-made Newton square root. A test checks that the browser (WebAssembly) and the native program print identical results. 786,432 sides give 10 agreed digits; 64-bit numbers hold about 16.</p><p>All of this is Plain Ada with contracts (packages Real_Math, Polygon_Pi, Polygon_View, Host_API), compiled to WebAssembly with AdaWebPack. The page talks to Ada in integers only. JavaScript only draws the segments Ada computes and handles touch, languages, sound and the report.</p>",
+    foldBody: "<p>The circle has radius 1, so its half-perimeter is π. Start with the hexagon: inside 3, outside 2√3. Each doubling uses Archimedes' rule in its Borchardt–Pfaff form: <code>outside′ = 2·outside·inside / (outside + inside)</code>, then <code>inside′ = √(outside′·inside)</code>. These equal n·sin(π/n) and n·tan(π/n), but no value of π goes in.</p><p>Corners need no trigonometry either: every angle is 60° halved again and again, so <code>cos(θ/2) = √((1 + cos θ)/2)</code> and <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. A corner is at most 32 such rotations. Far zooms draw the circle as a polygon whose corners are less than ¼ px off.</p><p>Numbers are IEEE 64-bit floating point using only + − × ÷ and a home-made Newton square root. A test checks that the browser (WebAssembly) and the native program print identical results. 786,432 sides give 10 agreed digits; 64-bit numbers hold about 16.</p><p>All of this is Plain Ada with contracts (packages Real_Math, Polygon_Pi, Polygon_View, Host_API), compiled to WebAssembly with AdaWebPack. The page talks to Ada in integers only. JavaScript only draws the segments Ada computes and handles touch, languages, sound and the report.</p><p>Sound follows the numbers (package Pi_Sound): each doubling plays the next note of a pentatonic scale from G3 up to B6; then two soft tones beat against each other at a rate taken from the gap between the bounds, 8 beats a second for the hexagon, slowing to about 0.4 as they merge. Dragging or zooming hums a drone that rises a semitone for every two octaves of zoom. The magnifier (bottom right) stays on one edge and zooms in automatically, so inside, circle and outside stay apart at every step.</p>",
     credit: "Step 1 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> and <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
   },
   de: {
+    mag: "Lupe: Kante ×{z}",
+    gap: "Abstand der Vielecke: {r} des Radius · {px} px auf dem Bildschirm · {m} px in der Lupe.",
+    ratio: " Eine Verdopplung hat ihn ×{x} verkleinert.",
     title: "1 · Archimedes' π",
     lead: "Ein Vieleck liegt im Kreis, eines um ihn herum. Jedes Verdoppeln der Ecken drückt π enger zwischen die beiden. Siebzehn Verdopplungen machen aus dem Sechseck 786.432 Ecken.",
-    hint: "Ziehen verschiebt · Zwei Finger oder Mausrad zoomen · Doppeltippen zeigt den ganzen Kreis",
+    hint: "Ziehen verschiebt · Zwei Finger oder Mausrad zoomen · Doppeltippen zeigt den ganzen Kreis · die Lupe zeigt immer eine Kante ganz nah",
     sides: "{n} Ecken", zoomEdge: "Auf eine Kante zoomen", reset: "Ganzer Kreis",
     inside: "Inneres Vieleck: halber Umfang", outside: "Äußeres Vieleck: halber Umfang",
     agreed: "Beide Schranken stimmen in {d} Ziffern überein – das sind Ziffern von π.",
@@ -167,13 +182,16 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Alle 18 Verdopplungen", colSides: "Ecken", colInside: "innen", colOutside: "außen", colDigits: "Ziffern",
     foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
     loadError: "Der Ada-Kern wurde nicht geladen:",
-    foldBody: "<p>Der Kreis hat Radius 1, sein halber Umfang ist also π. Start ist das Sechseck: innen 3, außen 2√3. Jede Verdopplung nutzt die Regel des Archimedes in der Form von Borchardt und Pfaff: <code>außen′ = 2·außen·innen / (außen + innen)</code>, dann <code>innen′ = √(außen′·innen)</code>. Das ergibt n·sin(π/n) und n·tan(π/n), ohne dass π hineingesteckt wird.</p><p>Auch die Ecken brauchen keine Trigonometrie: Jeder Winkel ist 60°, immer wieder halbiert, also <code>cos(θ/2) = √((1 + cos θ)/2)</code> und <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Eine Ecke entsteht aus höchstens 32 solchen Drehungen. Bei starkem Zoom ist der Kreis ein Vieleck, dessen Ecken weniger als ¼ px abweichen.</p><p>Gerechnet wird mit IEEE-64-Bit-Gleitkommazahlen, nur mit + − × ÷ und einer eigenen Newton-Wurzel. Ein Test prüft, dass Browser (WebAssembly) und natives Programm identische Ergebnisse ausgeben. 786.432 Ecken ergeben 10 übereinstimmende Ziffern; 64-Bit-Zahlen tragen etwa 16.</p><p>Alles ist Plain Ada mit Verträgen (Pakete Real_Math, Polygon_Pi, Polygon_View, Host_API), mit AdaWebPack nach WebAssembly übersetzt. Die Seite spricht mit Ada nur in ganzen Zahlen. JavaScript zeichnet nur die von Ada berechneten Strecken und kümmert sich um Touch, Sprachen, Ton und den Bericht.</p>",
+    foldBody: "<p>Der Kreis hat Radius 1, sein halber Umfang ist also π. Start ist das Sechseck: innen 3, außen 2√3. Jede Verdopplung nutzt die Regel des Archimedes in der Form von Borchardt und Pfaff: <code>außen′ = 2·außen·innen / (außen + innen)</code>, dann <code>innen′ = √(außen′·innen)</code>. Das ergibt n·sin(π/n) und n·tan(π/n), ohne dass π hineingesteckt wird.</p><p>Auch die Ecken brauchen keine Trigonometrie: Jeder Winkel ist 60°, immer wieder halbiert, also <code>cos(θ/2) = √((1 + cos θ)/2)</code> und <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Eine Ecke entsteht aus höchstens 32 solchen Drehungen. Bei starkem Zoom ist der Kreis ein Vieleck, dessen Ecken weniger als ¼ px abweichen.</p><p>Gerechnet wird mit IEEE-64-Bit-Gleitkommazahlen, nur mit + − × ÷ und einer eigenen Newton-Wurzel. Ein Test prüft, dass Browser (WebAssembly) und natives Programm identische Ergebnisse ausgeben. 786.432 Ecken ergeben 10 übereinstimmende Ziffern; 64-Bit-Zahlen tragen etwa 16.</p><p>Alles ist Plain Ada mit Verträgen (Pakete Real_Math, Polygon_Pi, Polygon_View, Host_API), mit AdaWebPack nach WebAssembly übersetzt. Die Seite spricht mit Ada nur in ganzen Zahlen. JavaScript zeichnet nur die von Ada berechneten Strecken und kümmert sich um Touch, Sprachen, Ton und den Bericht.</p><p>Der Ton folgt den Zahlen (Paket Pi_Sound): Jede Verdopplung spielt den nächsten Ton einer Pentatonik von G3 bis H6; danach schweben zwei leise Töne gegeneinander, so schnell wie der Abstand der Schranken es vorgibt – 8 Schwebungen pro Sekunde beim Sechseck, etwa 0,4, wenn sie verschmelzen. Ziehen oder Zoomen summt einen Grundton, der pro zwei Oktaven Zoom einen Halbton steigt. Die Lupe (unten rechts) bleibt auf einer Kante und zoomt selbst nach, damit innen, Kreis und außen bei jedem Schritt getrennt bleiben.</p>",
     credit: "Schritt 1 des mathematischen Bogens aus dem Manim-Video „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> und <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
   },
   es: {
+    mag: "lupa: lado ×{z}",
+    gap: "Distancia entre los polígonos: {r} del radio · {px} px en pantalla · {m} px en la lupa.",
+    ratio: " Una duplicación la redujo ×{x}.",
     title: "1 · El π de Arquímedes",
     lead: "Un polígono dentro de un círculo y otro alrededor. Cada vez que se duplican sus lados, π queda más apretado entre ambos. Diecisiete duplicaciones llevan el hexágono a 786.432 lados.",
-    hint: "Arrastra para mover · pellizca o usa la rueda para ampliar · doble toque: círculo entero",
+    hint: "Arrastra para mover · pellizca o usa la rueda para ampliar · doble toque: círculo entero · la lupa muestra siempre un lado de cerca",
     sides: "{n} lados", zoomEdge: "Ampliar un lado", reset: "Círculo entero",
     inside: "Polígono interior: medio perímetro", outside: "Polígono exterior: medio perímetro",
     agreed: "Las dos cotas coinciden en {d} cifras: son cifras de π.",
@@ -183,13 +201,16 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Las 18 duplicaciones", colSides: "lados", colInside: "interior", colOutside: "exterior", colDigits: "cifras",
     foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
     loadError: "El núcleo Ada no se cargó:",
-    foldBody: "<p>El círculo tiene radio 1, así que su medio perímetro es π. Se parte del hexágono: interior 3, exterior 2√3. Cada duplicación usa la regla de Arquímedes en la forma de Borchardt y Pfaff: <code>exterior′ = 2·exterior·interior / (exterior + interior)</code> y luego <code>interior′ = √(exterior′·interior)</code>. Equivalen a n·sen(π/n) y n·tan(π/n), sin introducir ningún valor de π.</p><p>Los vértices tampoco necesitan trigonometría: cada ángulo es 60° dividido por dos una y otra vez, así que <code>cos(θ/2) = √((1 + cos θ)/2)</code> y <code>sen(θ/2) = sen θ / (2 cos(θ/2))</code>. Un vértice son como mucho 32 de esas rotaciones. Con mucho zoom el círculo se dibuja como un polígono cuyos vértices se desvían menos de ¼ px.</p><p>Los números son de coma flotante IEEE de 64 bits, solo con + − × ÷ y una raíz cuadrada de Newton propia. Una prueba comprueba que el navegador (WebAssembly) y el programa nativo dan resultados idénticos. 786.432 lados dan 10 cifras coincidentes; los números de 64 bits llevan unas 16.</p><p>Todo es Plain Ada con contratos (paquetes Real_Math, Polygon_Pi, Polygon_View, Host_API), compilado a WebAssembly con AdaWebPack. La página habla con Ada solo con enteros. JavaScript solo dibuja los segmentos que calcula Ada y gestiona el tacto, los idiomas, el sonido y el informe.</p>",
+    foldBody: "<p>El círculo tiene radio 1, así que su medio perímetro es π. Se parte del hexágono: interior 3, exterior 2√3. Cada duplicación usa la regla de Arquímedes en la forma de Borchardt y Pfaff: <code>exterior′ = 2·exterior·interior / (exterior + interior)</code> y luego <code>interior′ = √(exterior′·interior)</code>. Equivalen a n·sen(π/n) y n·tan(π/n), sin introducir ningún valor de π.</p><p>Los vértices tampoco necesitan trigonometría: cada ángulo es 60° dividido por dos una y otra vez, así que <code>cos(θ/2) = √((1 + cos θ)/2)</code> y <code>sen(θ/2) = sen θ / (2 cos(θ/2))</code>. Un vértice son como mucho 32 de esas rotaciones. Con mucho zoom el círculo se dibuja como un polígono cuyos vértices se desvían menos de ¼ px.</p><p>Los números son de coma flotante IEEE de 64 bits, solo con + − × ÷ y una raíz cuadrada de Newton propia. Una prueba comprueba que el navegador (WebAssembly) y el programa nativo dan resultados idénticos. 786.432 lados dan 10 cifras coincidentes; los números de 64 bits llevan unas 16.</p><p>Todo es Plain Ada con contratos (paquetes Real_Math, Polygon_Pi, Polygon_View, Host_API), compilado a WebAssembly con AdaWebPack. La página habla con Ada solo con enteros. JavaScript solo dibuja los segmentos que calcula Ada y gestiona el tacto, los idiomas, el sonido y el informe.</p><p>El sonido sigue a los números (paquete Pi_Sound): cada duplicación toca la siguiente nota de una escala pentatónica de sol3 a si6; luego dos tonos suaves baten entre sí al ritmo que marca la distancia entre las cotas, 8 batidos por segundo con el hexágono, unos 0,4 cuando se funden. Arrastrar o ampliar hace sonar un zumbido que sube un semitono por cada dos octavas de zoom. La lupa (abajo a la derecha) se queda en un lado y se amplía sola, para que interior, círculo y exterior sigan separados en cada paso.</p>",
     credit: "Paso 1 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> y <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
   },
   fr: {
+    mag: "loupe : côté ×{z}",
+    gap: "Écart entre les polygones : {r} du rayon · {px} px à l’écran · {m} px dans la loupe.",
+    ratio: " Un doublement l’a réduit ×{x}.",
     title: "1 · Le π d’Archimède",
     lead: "Un polygone dans un cercle, un autre autour. À chaque doublement du nombre de côtés, π est serré plus étroitement entre les deux. Dix-sept doublements mènent l’hexagone à 786 432 côtés.",
-    hint: "Glisser pour déplacer · pincer ou molette pour zoomer · double tap : cercle entier",
+    hint: "Glisser pour déplacer · pincer ou molette pour zoomer · double tap : cercle entier · la loupe montre toujours un côté de près",
     sides: "{n} côtés", zoomEdge: "Zoomer sur un côté", reset: "Cercle entier",
     inside: "Polygone intérieur : demi-périmètre", outside: "Polygone extérieur : demi-périmètre",
     agreed: "Les deux bornes ont {d} chiffres en commun : ce sont des chiffres de π.",
@@ -199,7 +220,7 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Les 18 doublements", colSides: "côtés", colInside: "intérieur", colOutside: "extérieur", colDigits: "chiffres",
     foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
     loadError: "Le cœur Ada ne s’est pas chargé :",
-    foldBody: "<p>Le cercle a un rayon 1, son demi-périmètre vaut donc π. On part de l’hexagone : intérieur 3, extérieur 2√3. Chaque doublement applique la règle d’Archimède sous la forme de Borchardt et Pfaff : <code>extérieur′ = 2·extérieur·intérieur / (extérieur + intérieur)</code>, puis <code>intérieur′ = √(extérieur′·intérieur)</code>. Cela donne n·sin(π/n) et n·tan(π/n) sans y mettre de valeur de π.</p><p>Les sommets non plus n’ont pas besoin de trigonométrie : chaque angle est 60° divisé par deux encore et encore, donc <code>cos(θ/2) = √((1 + cos θ)/2)</code> et <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Un sommet résulte d’au plus 32 rotations de ce type. En zoom profond, le cercle est un polygone dont les sommets s’écartent de moins de ¼ px.</p><p>Les calculs utilisent des flottants IEEE 64 bits, avec seulement + − × ÷ et une racine carrée de Newton maison. Un test vérifie que le navigateur (WebAssembly) et le programme natif affichent des résultats identiques. 786 432 côtés donnent 10 chiffres communs ; les nombres 64 bits en portent environ 16.</p><p>Tout est en Plain Ada avec contrats (paquets Real_Math, Polygon_Pi, Polygon_View, Host_API), compilé en WebAssembly avec AdaWebPack. La page parle à Ada uniquement en entiers. JavaScript ne fait que tracer les segments calculés par Ada et gérer le tactile, les langues, le son et le rapport.</p>",
+    foldBody: "<p>Le cercle a un rayon 1, son demi-périmètre vaut donc π. On part de l’hexagone : intérieur 3, extérieur 2√3. Chaque doublement applique la règle d’Archimède sous la forme de Borchardt et Pfaff : <code>extérieur′ = 2·extérieur·intérieur / (extérieur + intérieur)</code>, puis <code>intérieur′ = √(extérieur′·intérieur)</code>. Cela donne n·sin(π/n) et n·tan(π/n) sans y mettre de valeur de π.</p><p>Les sommets non plus n’ont pas besoin de trigonométrie : chaque angle est 60° divisé par deux encore et encore, donc <code>cos(θ/2) = √((1 + cos θ)/2)</code> et <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Un sommet résulte d’au plus 32 rotations de ce type. En zoom profond, le cercle est un polygone dont les sommets s’écartent de moins de ¼ px.</p><p>Les calculs utilisent des flottants IEEE 64 bits, avec seulement + − × ÷ et une racine carrée de Newton maison. Un test vérifie que le navigateur (WebAssembly) et le programme natif affichent des résultats identiques. 786 432 côtés donnent 10 chiffres communs ; les nombres 64 bits en portent environ 16.</p><p>Tout est en Plain Ada avec contrats (paquets Real_Math, Polygon_Pi, Polygon_View, Host_API), compilé en WebAssembly avec AdaWebPack. La page parle à Ada uniquement en entiers. JavaScript ne fait que tracer les segments calculés par Ada et gérer le tactile, les langues, le son et le rapport.</p><p>Le son suit les nombres (paquet Pi_Sound) : chaque doublement joue la note suivante d’une gamme pentatonique de sol3 à si6 ; puis deux sons doux battent l’un contre l’autre au rythme de l’écart entre les bornes, 8 battements par seconde pour l’hexagone, environ 0,4 quand elles se rejoignent. Glisser ou zoomer fait entendre un bourdon qui monte d’un demi-ton tous les deux octaves de zoom. La loupe (en bas à droite) reste sur un côté et zoome toute seule, pour que l’intérieur, le cercle et l’extérieur restent séparés à chaque étape.</p>",
     credit: "Étape 1 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> et <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, settings: () => (window.IT && IT.ready ? { level: IT.e.pp_level(), zoom_step: IT.e.pp_zoom_step(), canvas: [IT.w, IT.h] } : {}) };
@@ -225,16 +246,16 @@ window.addEventListener("error", (e) => recordError(e.message, e.filename, e.lin
 window.addEventListener("unhandledrejection", (e) => recordError("unhandled rejection: " + (e.reason && e.reason.stack || e.reason)));
 
 const SHELL_STRINGS = {
-  "en-GB": { sound: "Sound", soundOff: "Sound off", debug: "Debug", rpTitle: "Debug report (F9)", rpPrompt: "What did you expect? (optional)",
+  "en-GB": { iosHint: "iPhone: no sound? Flip the ring/silent switch to ring — silent mode mutes web audio.", sound: "Sound", soundOff: "Sound off", debug: "Debug", rpTitle: "Debug report (F9)", rpPrompt: "What did you expect? (optional)",
     download: "Download", cancel: "Cancel", newer: "A newer version is online:", reload: "Load it",
     crash: "The last visit hit an error. Press Debug to download a report.", dismiss: "OK" },
-  de: { sound: "Ton", soundOff: "Ton aus", debug: "Debug", rpTitle: "Debug-Bericht (F9)", rpPrompt: "Was hast du erwartet? (optional)",
+  de: { iosHint: "iPhone: kein Ton? Den Klingel-/Lautlos-Schalter auf Klingeln stellen – im Lautlos-Modus schweigt Web-Audio.", sound: "Ton", soundOff: "Ton aus", debug: "Debug", rpTitle: "Debug-Bericht (F9)", rpPrompt: "Was hast du erwartet? (optional)",
     download: "Herunterladen", cancel: "Abbrechen", newer: "Eine neuere Version ist online:", reload: "Laden",
     crash: "Beim letzten Besuch trat ein Fehler auf. Debug lädt einen Bericht herunter.", dismiss: "OK" },
-  es: { sound: "Sonido", soundOff: "Sin sonido", debug: "Debug", rpTitle: "Informe de depuración (F9)", rpPrompt: "¿Qué esperabas? (opcional)",
+  es: { iosHint: "iPhone: ¿sin sonido? Pon el interruptor de timbre/silencio en timbre: el modo silencio apaga el audio web.", sound: "Sonido", soundOff: "Sin sonido", debug: "Debug", rpTitle: "Informe de depuración (F9)", rpPrompt: "¿Qué esperabas? (opcional)",
     download: "Descargar", cancel: "Cancelar", newer: "Hay una versión más reciente:", reload: "Cargar",
     crash: "La última visita tuvo un error. Pulsa Debug para descargar un informe.", dismiss: "OK" },
-  fr: { sound: "Son", soundOff: "Son coupé", debug: "Debug", rpTitle: "Rapport de débogage (F9)", rpPrompt: "Qu’attendiez-vous ? (facultatif)",
+  fr: { iosHint: "iPhone : pas de son ? Mettez le bouton sonnerie/silencieux sur sonnerie – le mode silencieux coupe l’audio web.", sound: "Son", soundOff: "Son coupé", debug: "Debug", rpTitle: "Rapport de débogage (F9)", rpPrompt: "Qu’attendiez-vous ? (facultatif)",
     download: "Télécharger", cancel: "Annuler", newer: "Une version plus récente est en ligne :", reload: "Charger",
     crash: "La dernière visite a rencontré une erreur. Debug télécharge un rapport.", dismiss: "OK" },
 };
@@ -256,32 +277,111 @@ function applyLang() {
   document.querySelectorAll("[data-th]").forEach((el) => { el.innerHTML = t(el.dataset.th); });
   document.querySelectorAll(".flag").forEach((f) => f.setAttribute("aria-pressed", String(f.dataset.lang === lang)));
   updateSoundButton();
+  showIosHint();
   if (PAGE.onLang) PAGE.onLang();
 }
 document.querySelectorAll(".flag").forEach((f) => f.addEventListener("click", () => {
-  lang = f.dataset.lang; store.set("lang", lang); event("lang", { lang }); applyLang(); blip(660);
+  lang = f.dataset.lang; store.set("lang", lang); event("lang", { lang }); applyLang(); chime(lang);
 }));
 
-// Sound: soft blips only, unlocked on the first tap anywhere, silent when hidden.
+// Sound (v0.1.1): one AudioContext behind a master gain (the Sound toggle).
+// iPhone Safari only starts audio inside a tap, so every pointerdown /
+// touchend / click / key resumes the context and plays a silent buffer until
+// it runs; sounds asked for before that wait for the resume. The ring/silent
+// switch still mutes web audio on iPhone: a short hint says so.
 let soundOn = store.get("sound", true);
-let audio = null;
-function unlockAudio() {
-  if (audio) return;
-  try { audio = new (window.AudioContext || window.webkitAudioContext)(); event("audio_unlocked"); } catch (e) { audio = null; }
+const AUDIO = { ctx: null, master: null, unlocked: false, last: "", count: 0, drone: null, ios: /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1), hintShown: false };
+window.AUDIO = AUDIO;
+function ensureAudio() {
+  if (AUDIO.ctx) return AUDIO.ctx;
+  try {
+    const C = window.AudioContext || window.webkitAudioContext;
+    AUDIO.ctx = new C();
+    AUDIO.master = AUDIO.ctx.createGain();
+    AUDIO.master.gain.value = soundOn ? 1 : 0;
+    AUDIO.master.connect(AUDIO.ctx.destination);
+    AUDIO.ctx.onstatechange = () => { event("audio_state", { state: AUDIO.ctx.state }); if (AUDIO.ctx.state === "running") AUDIO.unlocked = true; };
+  } catch (e) { AUDIO.ctx = null; recordError("AudioContext unavailable: " + e); }
+  return AUDIO.ctx;
 }
-window.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
-window.addEventListener("keydown", unlockAudio, { once: true, capture: true });
-document.addEventListener("visibilitychange", () => { if (audio) { (document.hidden ? audio.suspend() : audio.resume()).catch(() => {}); } });  // the promise rejects when leaving the page
-function blip(freq) {
-  if (!soundOn || !audio || document.hidden) return;
-  const o = audio.createOscillator(), g = audio.createGain(), now = audio.currentTime;
-  o.type = "sine"; o.frequency.value = freq || 520;
-  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.05, now + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-  o.connect(g).connect(audio.destination); o.start(now); o.stop(now + 0.14);
+// Firefox grants activation on click, not pointerdown: create the context
+// only on an activating event (touchend/click/keydown), else just resume.
+function unlockAudio(e) {
+  const activating = !e || e.type !== "pointerdown";
+  const c = activating ? ensureAudio() : AUDIO.ctx;
+  if (!c || c.state === "running" || c.state === "closed") return;
+  try {   // a silent one-sample buffer, started inside the gesture (iOS)
+    const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource();
+    src.buffer = b; src.connect(c.destination); src.start(0);
+  } catch (e) { /* ignore */ }
+  c.resume().then(() => { if (!AUDIO.unlocked) { AUDIO.unlocked = true; event("audio_unlocked", { state: c.state, rate: c.sampleRate }); } }).catch(() => {});
+}
+["pointerdown", "touchend", "click", "keydown"].forEach((t) => window.addEventListener(t, unlockAudio, { capture: true, passive: true }));
+document.addEventListener("visibilitychange", () => {
+  if (!AUDIO.ctx) return;
+  (document.hidden ? AUDIO.ctx.suspend() : AUDIO.ctx.resume()).catch(() => {});  // rejects when leaving the page
+  if (document.hidden) stopDrone();
+});
+// Run fn(ctx, t0) once audio runs; dropped when sound is off or the tab hidden.
+function withAudio(label, fn) {
+  if (!soundOn || document.hidden) return;
+  const c = AUDIO.ctx;   // made by unlockAudio on the first activating gesture
+  if (!c) return;
+  const go = () => { if (c.state === "running") { fn(c, c.currentTime + 0.01); AUDIO.last = label; AUDIO.count++; } };
+  if (c.state === "running") go(); else c.resume().then(go).catch(() => {});
+}
+function tone(c, t0, freq, dur, type, peak, detune) {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || "sine"; o.frequency.value = freq; if (detune) o.detune.value = detune;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak || 0.05, t0 + Math.min(0.02, dur / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(AUDIO.master); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function blip(freq) { withAudio("blip", (c, t0) => tone(c, t0, freq || 520, 0.12, "sine", 0.05)); }
+// A short chime per language: a major triad on its own root.
+const CHIMES = { "en-GB": [523.25, 659.25, 783.99], de: [587.33, 739.99, 880.0], es: [659.25, 830.61, 987.77], fr: [698.46, 880.0, 1046.5] };
+function chime(l) { withAudio("chime:" + l, (c, t0) => (CHIMES[l] || CHIMES["en-GB"]).forEach((f, i) => tone(c, t0 + i * 0.09, f, 0.35, "sine", 0.045))); }
+// Continuous sounds (drone) are skipped under reduced motion.
+function startDrone(freq) {
+  if (AUDIO.drone || reducedMotion()) return;
+  withAudio("drone", (c, t0) => {
+    if (AUDIO.drone) return;
+    const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
+    o.type = "triangle"; o2.type = "sine"; o.frequency.value = freq; o2.frequency.value = freq * 1.5;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.03, t0 + 0.15);
+    o.connect(g); o2.connect(g); g.connect(AUDIO.master); o.start(t0); o2.start(t0);
+    AUDIO.drone = { o, o2, g };
+  });
+}
+function setDrone(freq) {
+  if (!AUDIO.drone) return;
+  const t = AUDIO.ctx.currentTime;
+  AUDIO.drone.o.frequency.setTargetAtTime(freq, t, 0.05); AUDIO.drone.o2.frequency.setTargetAtTime(freq * 1.5, t, 0.05);
+}
+function stopDrone() {
+  const d = AUDIO.drone;
+  if (!d) return;
+  AUDIO.drone = null;
+  const t = AUDIO.ctx.currentTime;
+  d.g.gain.cancelScheduledValues(t); d.g.gain.setValueAtTime(Math.max(0.0001, d.g.gain.value), t);
+  d.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); d.o.stop(t + 0.3); d.o2.stop(t + 0.3);
 }
 const soundBtn = document.getElementById("sound");
 function updateSoundButton() { soundBtn.textContent = soundOn ? "🔊 " + t("sound") : "🔇 " + t("soundOff"); soundBtn.setAttribute("aria-pressed", String(!soundOn)); }
-soundBtn.addEventListener("click", () => { soundOn = !soundOn; store.set("sound", soundOn); event("sound", { on: soundOn }); updateSoundButton(); blip(440); });
+soundBtn.addEventListener("click", () => {
+  soundOn = !soundOn; store.set("sound", soundOn); event("sound", { on: soundOn }); updateSoundButton();
+  if (AUDIO.master) AUDIO.master.gain.setTargetAtTime(soundOn ? 1 : 0, AUDIO.ctx.currentTime, 0.02);
+  if (!soundOn) stopDrone();
+  blip(440); showIosHint();
+});
+function showIosHint() {
+  const el = document.getElementById("ios-hint");
+  const show = AUDIO.ios && soundOn && !store.get("iosHintDone", false);
+  el.hidden = !show;
+  if (show) AUDIO.hintShown = true;
+}
+document.getElementById("ios-hint-ok").addEventListener("click", () => { store.set("iosHintDone", true); showIosHint(); });
 
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -299,6 +399,9 @@ function downloadReport() {
     expected: document.getElementById("expect").value,
     settings: { lang, sound: soundOn, reduced_motion: reducedMotion(), ...(PAGE.settings ? PAGE.settings() : {}) },
     fps: { samples: LOG.fpsSamples.slice(-20), mean_when_drawing: fps.length ? Math.round(fps.reduce((a, b) => a + b, 0) / fps.length) : 0 },
+    audio: { unlocked: AUDIO.unlocked, muted: !soundOn, state: AUDIO.ctx ? AUDIO.ctx.state : "none",
+      sample_rate: AUDIO.ctx ? AUDIO.ctx.sampleRate : 0, ios: AUDIO.ios, ios_hint_shown: AUDIO.hintShown,
+      sounds_played: AUDIO.count, last_sound: AUDIO.last, drone: !!AUDIO.drone },
     errors: LOG.errors, previous_crash: store.get("crash", null), events: LOG.events,
     environment: { ua: navigator.userAgent, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, touch: navigator.maxTouchPoints || 0 },
   };
@@ -344,8 +447,9 @@ document.getElementById("newer-reload").addEventListener("click", () => {
 </script>
 <script>
 "use strict";
-const WASM_B64 = "AGFzbQEAAAABYA9gAAF/YAAAYAF/AX9gA39/fwF/YAJ/fwBgAX8AYAN/f38AYAJ/fwF/YAJ8fwF+YAZ/f39+f38AYAV/f3x8fwF+YAR/f39/AGAFf39/f38AYAd/f39/f39/AGACfH8BfAMjIgAAAAEAAgIDBAUABAYBAQACBwAAAAQIBAkKCwwLDQ4IAwMFBAEAgAIGCQF/AUHAksQACwedAhYGbWVtb3J5AgAOaXRfYWJpX3ZlcnNpb24AABBpdF92ZXJzaW9uX21ham9yAAEQaXRfdmVyc2lvbl9taW5vcgACB2l0X2luaXQAAwlwcF9sZXZlbHMABAhwcF9zaWRlcwAFCXBwX2FncmVlZAAGCHBwX2NodW5rAAcLcHBfc2V0X3NpemUACAxwcF9zZXRfbGV2ZWwACQhwcF9sZXZlbAAKBnBwX3BhbgALB3BwX3pvb20ADAhwcF9yZXNldAANDHBwX3pvb21fZWRnZQAODHBwX3pvb21fc3RlcAAPCHBwX3RyYWNlABAGcHBfc2VnABEJcHBfc3RyaWRlABIMcHBfZXJyb3JfbXB4ABMOcHBfdHJhY2VfbGV2ZWwAFAq+RiIEAEEBCwQAQQALBABBAQvTAQEBfyOAgICAAEHQCGsiACSAgICAACAAQcAEaiAAEJeAgIAAQaiJgIAAIABBwARqQZAEEKCAgIAAGiAAIAAQlYCAgABBuI2AgAAgAEHABBCggICAABpBAEIANwOAkoCAAEEAQgA3A/iRgIAAQQBCADcDoJKEgABBAEGGAzYCkJKAgABBAEKAgICA4DA3A4iSgIAAQZiSgIAAQQBBhIAEEKGAgIAAGkEAQgE3A6iShIAAQQBBAToAoImAgABBAEEANgKwkoSAACAAQdAIaiSAgICAAAsEAEESCzQBAX9BfyEBAkBBAC0AoImAgABBAXFFDQAgAEESTw0AIABBBXRBuI2AgABqKAIAIQELIAELNAEBf0F/IQECQEEALQCgiYCAAEEBcUUNACAAQRJPDQAgAEEFdEHQjYCAAGooAgAhAQsgAQuwAQIBfwJ+QX8hAwJAQQAtAKCJgIAAQQFxRQ0AIABBEUsNACABQX9MDQACQCABQQFNDQBBfw8LAkAgAkEATg0AQX8PC0F/IQMgAkEETg0AQgEhBCAAQQV0QRBBCCABG3JBuI2AgABqKwMAIAEQloCAgAAhBQJAIAJBA08NACACQQN0QYCIgIAAaikDACEECyAFIAR/QqCNBkIKIAIbIgSBIgVCP4cgBIMgBXynIQMLIAMLRwACQEEALQCgiYCAAEUNACAAQQBMDQAgAEGAwABLDQAgAUEBSA0AIAFBgcAATg0AQQAgATYCkJKAgABBACAANgKMkoCAAAsLJgACQEEALQCgiYCAAEEBcUUNACAAQRFLDQBBACAANgKYkoCAAAsLFwBBACgCmJKAgABBf0EALQCgiYCAABsLRwACQEEALQCgiYCAAEUNACAAQd/yeUwNACAAQaCNBkoNACABQeDyeUgNACABQaGNBk4NAEH4kYCAACAAIAEgABCagICAAAsLWQACQEEALQCgiYCAAEUNACAAQd/yeUwNACAAQaCNBkoNACABQeDyeUgNACABQaCNBkoNACACQYB7SA0AIAJBgQVODQBB+JGAgAAgACABIAIgABCbgICAAAsLMgACQEEALQCgiYCAAEUNAEEAQgA3A4CSgIAAQQBCADcD+JGAgABBAEEANgKIkoCAAAsLMAEBfwJAQQAtAKCJgIAARQ0AQfiRgIAAQaiJgIAAQQAoApiSgIAAIAAQnICAgAALCxcAQQAoAoiSgIAAQX9BAC0AoImAgAAbC10BAX9BfyEBAkBBAC0AoImAgABFDQAgAEEASA0AIABBA04NAEGoiYCAAEH4kYCAAEEAKAKYkoCAACAAQZySgIAAQaCShIAAIAAQnYCAgABBACgCoJKEgAAhAQsgAQuYAQEBf0F/IQICQEEALQCgiYCAAEUNACAAQQFIDQBBACgCoJKEgAAgAEgNACABQQBIDQAgAUEETg0AIABBf2ohAAJAAkACQAJAIAEOAwABAgMLIABBBHRBnJKAgABqKAIADwsgAEEEdEGgkoCAAGooAgAPCyAAQQR0QaSSgIAAaigCAA8LIABBBHRBqJKAgABqKAIAIQILIAILLAEBfkEAKQOokoSAACIAQv////8HIABC/////wdTG6dBf0EALQCgiYCAABsLFwBBACgCsJKEgABBf0EALQCgiYCAABsLFwBBACgCpJKEgABBf0EALQCgiYCAABsLzgsEAn8CfAN+A38jgICAgABBwARrIgIkgICAgABBACEDIAJBuARqQQA2AgAgAkGwBGpCgICAgICAgIjAADcDACACQagEakKAgICAgICAhMAANwMAIAJBmARqQQA2AgAgAkGQBGpCgICAgICAgIjAADcDACACQYgEakKAgICAgICAhMAANwMAIAJB+ANqQQA2AgAgAkHwA2pCgICAgICAgIjAADcDACACQegDakKAgICAgICAhMAANwMAIAJB2ANqQQA2AgAgAkHQA2pCgICAgICAgIjAADcDACACQcgDakKAgICAgICAhMAANwMAIAJBuANqQQA2AgAgAkGwA2pCgICAgICAgIjAADcDACACQagDakKAgICAgICAhMAANwMAIAJBmANqQQA2AgAgAkGQA2pCgICAgICAgIjAADcDACACQYgDakKAgICAgICAhMAANwMAIAJB+AJqQQA2AgAgAkHwAmpCgICAgICAgIjAADcDACACQegCakKAgICAgICAhMAANwMAIAJB2AJqQQA2AgAgAkHQAmpCgICAgICAgIjAADcDACACQcgCakKAgICAgICAhMAANwMAIAJBuAJqQQA2AgAgAkGwAmpCgICAgICAgIjAADcDACACQagCakKAgICAgICAhMAANwMAIAJBmAJqQQA2AgAgAkGQAmpCgICAgICAgIjAADcDACACQYgCakKAgICAgICAhMAANwMAIAJB+AFqQQA2AgAgAkHwAWpCgICAgICAgIjAADcDACACQegBakKAgICAgICAhMAANwMAIAJB2AFqQQA2AgAgAkHQAWpCgICAgICAgIjAADcDACACQcgBakKAgICAgICAhMAANwMAIAJBuAFqQQA2AgAgAkGwAWpCgICAgICAgIjAADcDACACQagBakKAgICAgICAhMAANwMAIAJBmAFqQQA2AgAgAkGQAWpCgICAgICAgIjAADcDACACQYgBakKAgICAgICAhMAANwMAIAJB+ABqQQA2AgAgAkHwAGpCgICAgICAgIjAADcDACACQegAakKAgICAgICAhMAANwMAIAJB2ABqQQA2AgAgAkHQAGpCgICAgICAgIjAADcDACACQcgAakKAgICAgICAhMAANwMAIAJBOGpBADYCACACQTBqQoCAgICAgICIwAA3AwAgAkEoakKAgICAgICAhMAANwMAIAJBBjYCoAQgAkEGNgKABCACQQY2AuADIAJBBjYCwAMgAkEGNgKgAyACQQY2AoADIAJBBjYC4AIgAkEGNgLAAiACQQY2AqAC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";
-const IT = { ready: false, e: null, w: 0, h: 0, counts: [0, 0, 0] };
+const WASM_B64 = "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IAMgA6AhAyAAQX9qIgANAAsLIANEAAAAAABAj0CiRAAAAAAAAOA/oCAAEK6AgIAApwvOCwQCfwJ8A34DfyOAgICAAEHABGsiAiSAgICAAEEAIQMgAkG4BGpBADYCACACQbAEakKAgICAgICAiMAANwMAIAJBqARqQoCAgICAgICEwAA3AwAgAkGYBGpBADYCACACQZAEakKAgICAgICAiMAANwMAIAJBiARqQoCAgICAgICEwAA3AwAgAkH4A2pBADYCACACQfADakKAgICAgICAiMAANwMAIAJB6ANqQoCAgICAgICEwAA3AwAgAkHYA2pBADYCACACQdADakKAgICAgICAiMAANwMAIAJByANqQoCAgICAgICEwAA3AwAgAkG4A2pBADYCACACQbADakKAgICAgICAiMAANwMAIAJBqANqQoCAgICAgICEwAA3AwAgAkGYA2pBADYCACACQZADakKAgICAgICAiMAANwMAIAJBiANqQoCAgICAgICEwAA3AwAgAkH4AmpBADYCACACQfACakKAgICAgICAiMAANwMAIAJB6AJqQoCAgICAgICEwAA3AwAgAkHYAmpBADYCACACQdACakKAgICAgICAiMAANwMAIAJByAJqQoCAgICAgICEwAA3AwAgAkG4AmpBADYCACACQbACakKAgICAgICAiMAANwMAIAJBqAJqQoCAgICAgICEwAA3AwAgAkGYAmpBADYCACACQZACakKAgICAgICAiMAANwMAIAJBiAJqQoCAgICAgICEwAA3AwAgAkH4AWpBADYCACACQfABakKAgICAgICAiMAANwMAIAJB6AFqQoCAgICAgICEwAA3AwAgAkHYAWpBADYCACACQdABakKAgICAgICAiMAANwMAIAJByAFqQoCAgICAgICEwAA3AwAgAkG4AWpBADYCACACQbABakKAgICAgICAiMAANwMAIAJBqAFqQoCAgICAgICEwAA3AwAgAkGYAWpBADYCACACQZABakKAgICAgICAiMAANwMAIAJBiAFqQoCAgICAgICEwAA3AwAgAkH4AGpBADYCACACQfAAakKAgICAgICAiMAANwMAIAJB6ABqQoCAgICAgICEwAA3AwAgAkHYAGpBADYCACACQdAAakKAgICAgICAiMAANwMAIAJByABqQoCAgICAgICEwAA3AwAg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";
+const IT = { ready: false, e: null, w: 0, h: 0, counts: [0, 0, 0], mag: { size: 0, counts: [0, 0, 0], meanX: [0, 0, 0] } };
+const mag = document.getElementById("mag"), mctx = mag.getContext("2d");
 window.IT = IT;
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const levelIn = document.getElementById("level");
@@ -374,7 +478,36 @@ function resize() {
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   IT.w = w; IT.h = h;
-  if (IT.ready) { IT.e.pp_set_size(w, h); dirty = true; }
+  const ms = Math.round(mag.getBoundingClientRect().width) || 120;
+  mag.width = Math.round(ms * dpr); mag.height = Math.round(ms * dpr);
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  IT.mag.size = ms;
+  document.getElementById("maglabel").style.bottom = (ms + 12) + "px";
+  if (IT.ready) { IT.e.pp_set_size(w, h); IT.e.pm_set_size(ms, ms); dirty = true; }
+}
+function sci(which) {
+  const m = IT.e.pp_gap(which, 0), x = IT.e.pp_gap(which, 1);
+  const mant = (m / 100).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (x >= -2 && x <= 3) return (m / 100 * Math.pow(10, x)).toLocaleString(lang, { maximumSignificantDigits: 3 });
+  return mant + " × 10<sup>" + String(x).replace("-", "−") + "</sup>";
+}
+function drawMagnifier() {
+  const e = IT.e, ms = IT.mag.size;
+  mctx.clearRect(0, 0, ms, ms);
+  for (const shape of [0, 2, 1]) {
+    const n = e.pm_trace(shape);
+    let sx = 0;
+    mctx.strokeStyle = COLORS[shape]; mctx.lineWidth = 2;
+    mctx.beginPath();
+    for (let i = 1; i <= n; i++) {
+      const x1 = e.pp_seg(i, 0), y1 = e.pp_seg(i, 1), x2 = e.pp_seg(i, 2), y2 = e.pp_seg(i, 3);
+      mctx.moveTo(x1, y1); mctx.lineTo(x2, y2); sx += (x1 + x2) / 2;
+    }
+    mctx.stroke();
+    IT.mag.counts[shape] = n; IT.mag.meanX[shape] = n ? sx / n : -1;
+  }
+  const z = Math.pow(2, e.pm_zoom_step() / 16);
+  document.getElementById("maglabel").textContent = fmt(t("mag"), { z: z < 1e6 ? num(Math.round(z)) : z.toExponential(1) });
 }
 
 function draw() {
@@ -396,6 +529,15 @@ function draw() {
       note = s > 1 ? fmt(t("stride"), { s: num(s), e: (Math.max(1, e.pp_error_mpx()) / 1000).toLocaleString(lang, { maximumFractionDigits: 3 }) }) : t("allDrawn");
     }
   }
+  if (e.pp_mark(2)) {   // where the magnifier looks
+    ctx.strokeStyle = "#e8ecf4"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(e.pp_mark(0) - 6, e.pp_mark(1) - 6, 12, 12);
+  }
+  drawMagnifier();
+  const k = e.pp_level(), ratio = e.pp_gap_ratio_milli();
+  document.getElementById("gap").innerHTML = fmt(t("gap"), { r: sci(0), px: sci(1), m: sci(2) })
+    + (k > 0 ? fmt(t("ratio"), { x: (ratio / 1000).toLocaleString(lang, { minimumFractionDigits: 3 }) }) : "");
+  if (AUDIO.drone) setDrone(e.pp_drone_mhz() / 1000);
   const z = e.pp_zoom_step();
   const factor = Math.pow(2, z / 16);
   document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: factor < 1e6 ? num(Math.round(factor)) : factor.toExponential(1) });
@@ -427,8 +569,23 @@ function setLevel(k) {
   const e = IT.e;
   k = Math.max(0, Math.min(e.pp_levels() - 1, k));
   if (k === e.pp_level()) return;
-  e.pp_set_level(k); event("level", { k }); blip(330 + 25 * k);
+  e.pp_set_level(k); event("level", { k }); levelSound(k);
   refreshText(); dirty = true;
+}
+// Each doubling: a pentatonic step (Pi_Sound.Note_Millihertz), then two soft
+// tones whose difference is the beat from the pi bracket (Beat_Millihertz):
+// fast at the hexagon, slow as the bounds merge. No beating under reduced motion.
+function levelSound(k) {
+  const f = IT.e.pp_note_mhz(k) / 1000, beat = IT.e.pp_beat_mhz(k) / 1000;
+  withAudio("note:" + k, (c, t0) => {
+    tone(c, t0, f, 0.45, "triangle", 0.06);
+    if (!reducedMotion()) {
+      const low = f / 2;
+      tone(c, t0 + 0.12, low, 2.2, "sine", 0.035);
+      tone(c, t0 + 0.12, low + beat, 2.2, "sine", 0.035);
+    }
+  });
+  IT.lastNote = { k, f, beat };
 }
 PAGE.onLang = () => { if (IT.ready) { buildTable(); refreshText(); dirty = true; } };
 
@@ -455,6 +612,7 @@ cv.addEventListener("pointerdown", (ev) => {
   try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic or already gone */ }
   pointers.set(ev.pointerId, local(ev));
   moved = 0;
+  startDrone(IT.e.pp_drone_mhz() / 1000);
   if (pointers.size === 2) pinch = pinchState();
 });
 cv.addEventListener("pointermove", (ev) => {
@@ -473,6 +631,7 @@ function endPointer(ev) {
   if (!pointers.has(ev.pointerId)) return;
   const p = pointers.get(ev.pointerId);
   pointers.delete(ev.pointerId);
+  if (pointers.size === 0) stopDrone();
   if (pointers.size < 2) { if (pinch) event("pinch", { zoom_step: IT.e.pp_zoom_step() }); pinch = null; }
   if (pointers.size === 0 && moved < 10 && ev.type === "pointerup") {
     const now = performance.now();
@@ -489,6 +648,8 @@ cv.addEventListener("wheel", (ev) => {
   ev.preventDefault();
   const [x, y] = local(ev);
   zoom(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
+  startDrone(IT.e.pp_drone_mhz() / 1000);
+  clearTimeout(IT.wheelTimer); IT.wheelTimer = setTimeout(stopDrone, 300);
 }, { passive: false });
 cv.addEventListener("dblclick", (ev) => ev.preventDefault());
 
@@ -524,9 +685,10 @@ async function wasmBytes() {
     IT.e = instance.exports;
     IT.e.it_init();
     IT.ready = true;
+    IT.version = IT.e.it_version_major() + "." + IT.e.it_version_minor() + "." + IT.e.it_version_patch();
     resize();
     buildTable(); refreshText();
-    event("ready", { abi: IT.e.it_abi_version(), version: IT.e.it_version_major() + "." + IT.e.it_version_minor() });
+    event("ready", { abi: IT.e.it_abi_version(), version: IT.version });
   } catch (err) {
     recordError(err && err.stack || err, "pi/index.html", 0);
     document.getElementById("drawnote").textContent = t("loadError") + " " + err;

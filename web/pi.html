@@ -12,12 +12,7 @@
 .stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
 #cv { display: block; width: 100%; touch-action: none; cursor: grab; }
 #cv:active { cursor: grabbing; }
-.hint { font-size: .78rem; color: var(--dim); margin: 4px 2px 0; }
-#mag { position: absolute; right: 8px; bottom: 8px; width: clamp(110px, 36%, 190px); aspect-ratio: 1; background: #05070c;
-  border: 1.5px solid #e8ecf4; border-radius: 10px; pointer-events: none; }
-.maglabel { position: absolute; right: 12px; font-size: .72rem; color: var(--dim); pointer-events: none; text-align: right; }
-.gap { margin-top: 8px; font-size: .9rem; }
-.gap sup { font-size: .7em; }
+.hint { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: .78rem; color: var(--dim); pointer-events: none; }
 .legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
 .legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
 .zoomtag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; }
@@ -39,6 +34,9 @@ th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid #2a3550; 
 td.mono { font-size: .78rem; }
 tbody tr { cursor: pointer; }
 tbody tr.cur { background: #24304a; }
+tbody tr.capped { opacity: .5; cursor: default; }
+.capnote { text-align: center; margin: 0 0 8px; }
+.capnote[hidden] { display: none; }
 th:first-child, td:first-child { text-align: right; }
 </style>
 </head>
@@ -50,23 +48,21 @@ th:first-child, td:first-child { text-align: right; }
     <canvas id="cv" aria-label="polygons and circle"></canvas>
     <div class="legend"><span><i style="background:#9aa6bd"></i><span data-t="legendCircle"></span></span><span class="in"><i style="background:#7cc4ff"></i><span data-t="legendInner"></span></span><span class="out"><i style="background:#ffb36b"></i><span data-t="legendOuter"></span></span></div>
     <div class="zoomtag" id="zoomtag"></div>
-    <canvas id="mag" aria-label="magnifier"></canvas>
-    <div class="maglabel" id="maglabel"></div>
+    <div class="hint" data-t="hint"></div>
   </div>
-  <div class="hint" data-t="hint"></div>
   <div class="controls">
     <button id="minus" aria-label="halve">−</button>
     <input id="level" type="range" min="0" max="17" step="1" value="0" aria-label="doublings">
     <button id="plus" aria-label="double">+</button>
   </div>
   <div class="sides" id="sides"></div>
+  <p class="note capnote" id="capnote" data-t="phoneCap" hidden></p>
   <div class="actions"><button id="edge" data-t="zoomEdge"></button><button id="whole" data-t="reset"></button></div>
   <div class="readout" aria-live="polite">
     <div class="lbl out" data-t="outside"></div><div class="v" id="vout"></div>
     <div class="lbl" style="margin-top:6px">π = 3.14159265358979…</div>
     <div class="lbl in" style="margin-top:6px" data-t="inside"></div><div class="v" id="vin"></div>
     <p class="note" id="agreed"></p>
-    <p class="gap" id="gap"></p>
     <p class="note" id="drawnote"></p>
   </div>
   <details>
@@ -91,12 +87,9 @@ th:first-child, td:first-child { text-align: right; }
 "use strict";
 const PAGE = { id: "pi", path: "pi/", strings: {
   "en-GB": {
-    mag: "magnifier: edge ×{z}",
-    gap: "Gap between the polygons: {r} of the radius · {px} px on screen · {m} px in the magnifier.",
-    ratio: " One doubling shrank it ×{x}.",
     title: "1 · Archimedes' π",
     lead: "Put one polygon inside a circle and one around it. Each time you double their sides, π is squeezed tighter between them. Seventeen doublings take the hexagon to 786,432 sides.",
-    hint: "Drag to move · pinch or wheel to zoom · double-tap for the whole circle · the magnifier always shows one edge up close",
+    hint: "Drag to move · pinch or wheel to zoom · double-tap for the whole circle",
     sides: "{n} sides", zoomEdge: "Zoom to an edge", reset: "Whole circle",
     inside: "Inside polygon: half its perimeter", outside: "Outside polygon: half its perimeter",
     agreed: "Both bounds agree on {d} digits, so these are π's digits.",
@@ -106,16 +99,14 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "All 18 doublings", colSides: "sides", colInside: "inside", colOutside: "outside", colDigits: "digits",
     foldTitle: "How it works: formulas and engineering", home: "All steps",
     loadError: "The Ada core did not load:",
-    foldBody: "<p>The circle has radius 1, so its half-perimeter is π. Start with the hexagon: inside 3, outside 2√3. Each doubling uses Archimedes' rule in its Borchardt–Pfaff form: <code>outside′ = 2·outside·inside / (outside + inside)</code>, then <code>inside′ = √(outside′·inside)</code>. These equal n·sin(π/n) and n·tan(π/n), but no value of π goes in.</p><p>Corners need no trigonometry either: every angle is 60° halved again and again, so <code>cos(θ/2) = √((1 + cos θ)/2)</code> and <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. A corner is at most 32 such rotations. Far zooms draw the circle as a polygon whose corners are less than ¼ px off.</p><p>Numbers are IEEE 64-bit floating point using only + − × ÷ and a home-made Newton square root. A test checks that the browser (WebAssembly) and the native program print identical results. 786,432 sides give 10 agreed digits; 64-bit numbers hold about 16.</p><p>All of this is Plain Ada with contracts (packages Real_Math, Polygon_Pi, Polygon_View, Host_API), compiled to WebAssembly with AdaWebPack. The page talks to Ada in integers only. JavaScript only draws the segments Ada computes and handles touch, languages, sound and the report.</p><p>Sound follows the numbers (package Pi_Sound): each doubling plays the next note of a pentatonic scale from G3 up to B6; then two soft tones beat against each other at a rate taken from the gap between the bounds, 8 beats a second for the hexagon, slowing to about 0.4 as they merge. Dragging or zooming hums a drone that rises a semitone for every two octaves of zoom. The magnifier (bottom right) stays on one edge and zooms in automatically, so inside, circle and outside stay apart at every step.</p>",
+    phoneCap: "On a phone the slider stops at 192 sides; the table lists all 18 doublings, and a wider screen draws them all.",
+    foldBody: "<p>The circle has radius 1, so its half-perimeter is π. Start with the hexagon: inside 3, outside 2√3. Each doubling uses Archimedes' rule in its Borchardt–Pfaff form: <code>outside′ = 2·outside·inside / (outside + inside)</code>, then <code>inside′ = √(outside′·inside)</code>. These equal n·sin(π/n) and n·tan(π/n), but no value of π goes in.</p><p>Corners need no trigonometry either: every angle is 60° halved again and again, so <code>cos(θ/2) = √((1 + cos θ)/2)</code> and <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. A corner is at most 32 such rotations. Far zooms draw the circle as a polygon whose corners are less than ¼ px off.</p><p>Numbers are IEEE 64-bit floating point using only + − × ÷ and a home-made Newton square root. A test checks that the browser (WebAssembly) and the native program print identical results. 786,432 sides give 10 agreed digits; 64-bit numbers hold about 16.</p><p>All of this is Plain Ada with contracts (packages Real_Math, Polygon_Pi, Polygon_View, Host_API), compiled to WebAssembly with AdaWebPack. The page talks to Ada in integers only. JavaScript only draws the segments Ada computes and handles touch, languages, sound and the report.</p><p>Each doubling plays one short note of a pentatonic scale, computed in Ada (package Pi_Sound). Press “Tap for sound” once; iPhones only allow sound after a tap.</p>",
     credit: "Step 1 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> and <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
   },
   de: {
-    mag: "Lupe: Kante ×{z}",
-    gap: "Abstand der Vielecke: {r} des Radius · {px} px auf dem Bildschirm · {m} px in der Lupe.",
-    ratio: " Eine Verdopplung hat ihn ×{x} verkleinert.",
     title: "1 · Archimedes' π",
     lead: "Ein Vieleck liegt im Kreis, eines um ihn herum. Jedes Verdoppeln der Ecken drückt π enger zwischen die beiden. Siebzehn Verdopplungen machen aus dem Sechseck 786.432 Ecken.",
-    hint: "Ziehen verschiebt · Zwei Finger oder Mausrad zoomen · Doppeltippen zeigt den ganzen Kreis · die Lupe zeigt immer eine Kante ganz nah",
+    hint: "Ziehen verschiebt · Zwei Finger oder Mausrad zoomen · Doppeltippen zeigt den ganzen Kreis",
     sides: "{n} Ecken", zoomEdge: "Auf eine Kante zoomen", reset: "Ganzer Kreis",
     inside: "Inneres Vieleck: halber Umfang", outside: "Äußeres Vieleck: halber Umfang",
     agreed: "Beide Schranken stimmen in {d} Ziffern überein – das sind Ziffern von π.",
@@ -125,16 +116,14 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Alle 18 Verdopplungen", colSides: "Ecken", colInside: "innen", colOutside: "außen", colDigits: "Ziffern",
     foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
     loadError: "Der Ada-Kern wurde nicht geladen:",
-    foldBody: "<p>Der Kreis hat Radius 1, sein halber Umfang ist also π. Start ist das Sechseck: innen 3, außen 2√3. Jede Verdopplung nutzt die Regel des Archimedes in der Form von Borchardt und Pfaff: <code>außen′ = 2·außen·innen / (außen + innen)</code>, dann <code>innen′ = √(außen′·innen)</code>. Das ergibt n·sin(π/n) und n·tan(π/n), ohne dass π hineingesteckt wird.</p><p>Auch die Ecken brauchen keine Trigonometrie: Jeder Winkel ist 60°, immer wieder halbiert, also <code>cos(θ/2) = √((1 + cos θ)/2)</code> und <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Eine Ecke entsteht aus höchstens 32 solchen Drehungen. Bei starkem Zoom ist der Kreis ein Vieleck, dessen Ecken weniger als ¼ px abweichen.</p><p>Gerechnet wird mit IEEE-64-Bit-Gleitkommazahlen, nur mit + − × ÷ und einer eigenen Newton-Wurzel. Ein Test prüft, dass Browser (WebAssembly) und natives Programm identische Ergebnisse ausgeben. 786.432 Ecken ergeben 10 übereinstimmende Ziffern; 64-Bit-Zahlen tragen etwa 16.</p><p>Alles ist Plain Ada mit Verträgen (Pakete Real_Math, Polygon_Pi, Polygon_View, Host_API), mit AdaWebPack nach WebAssembly übersetzt. Die Seite spricht mit Ada nur in ganzen Zahlen. JavaScript zeichnet nur die von Ada berechneten Strecken und kümmert sich um Touch, Sprachen, Ton und den Bericht.</p><p>Der Ton folgt den Zahlen (Paket Pi_Sound): Jede Verdopplung spielt den nächsten Ton einer Pentatonik von G3 bis H6; danach schweben zwei leise Töne gegeneinander, so schnell wie der Abstand der Schranken es vorgibt – 8 Schwebungen pro Sekunde beim Sechseck, etwa 0,4, wenn sie verschmelzen. Ziehen oder Zoomen summt einen Grundton, der pro zwei Oktaven Zoom einen Halbton steigt. Die Lupe (unten rechts) bleibt auf einer Kante und zoomt selbst nach, damit innen, Kreis und außen bei jedem Schritt getrennt bleiben.</p>",
+    phoneCap: "Auf dem Handy endet der Regler bei 192 Ecken; die Tabelle zeigt alle 18 Verdopplungen, ein breiterer Bildschirm zeichnet alle.",
+    foldBody: "<p>Der Kreis hat Radius 1, sein halber Umfang ist also π. Start ist das Sechseck: innen 3, außen 2√3. Jede Verdopplung nutzt die Regel des Archimedes in der Form von Borchardt und Pfaff: <code>außen′ = 2·außen·innen / (außen + innen)</code>, dann <code>innen′ = √(außen′·innen)</code>. Das ergibt n·sin(π/n) und n·tan(π/n), ohne dass π hineingesteckt wird.</p><p>Auch die Ecken brauchen keine Trigonometrie: Jeder Winkel ist 60°, immer wieder halbiert, also <code>cos(θ/2) = √((1 + cos θ)/2)</code> und <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Eine Ecke entsteht aus höchstens 32 solchen Drehungen. Bei starkem Zoom ist der Kreis ein Vieleck, dessen Ecken weniger als ¼ px abweichen.</p><p>Gerechnet wird mit IEEE-64-Bit-Gleitkommazahlen, nur mit + − × ÷ und einer eigenen Newton-Wurzel. Ein Test prüft, dass Browser (WebAssembly) und natives Programm identische Ergebnisse ausgeben. 786.432 Ecken ergeben 10 übereinstimmende Ziffern; 64-Bit-Zahlen tragen etwa 16.</p><p>Alles ist Plain Ada mit Verträgen (Pakete Real_Math, Polygon_Pi, Polygon_View, Host_API), mit AdaWebPack nach WebAssembly übersetzt. Die Seite spricht mit Ada nur in ganzen Zahlen. JavaScript zeichnet nur die von Ada berechneten Strecken und kümmert sich um Touch, Sprachen, Ton und den Bericht.</p><p>Jede Verdopplung spielt einen kurzen Ton einer pentatonischen Tonleiter, berechnet in Ada (Paket Pi_Sound). Einmal „Für Ton tippen“ drücken; iPhones erlauben Ton erst nach einem Tippen.</p>",
     credit: "Schritt 1 des mathematischen Bogens aus dem Manim-Video „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> und <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
   },
   es: {
-    mag: "lupa: lado ×{z}",
-    gap: "Distancia entre los polígonos: {r} del radio · {px} px en pantalla · {m} px en la lupa.",
-    ratio: " Una duplicación la redujo ×{x}.",
     title: "1 · El π de Arquímedes",
     lead: "Un polígono dentro de un círculo y otro alrededor. Cada vez que se duplican sus lados, π queda más apretado entre ambos. Diecisiete duplicaciones llevan el hexágono a 786.432 lados.",
-    hint: "Arrastra para mover · pellizca o usa la rueda para ampliar · doble toque: círculo entero · la lupa muestra siempre un lado de cerca",
+    hint: "Arrastra para mover · pellizca o usa la rueda para ampliar · doble toque: círculo entero",
     sides: "{n} lados", zoomEdge: "Ampliar un lado", reset: "Círculo entero",
     inside: "Polígono interior: medio perímetro", outside: "Polígono exterior: medio perímetro",
     agreed: "Las dos cotas coinciden en {d} cifras: son cifras de π.",
@@ -144,16 +133,14 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Las 18 duplicaciones", colSides: "lados", colInside: "interior", colOutside: "exterior", colDigits: "cifras",
     foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
     loadError: "El núcleo Ada no se cargó:",
-    foldBody: "<p>El círculo tiene radio 1, así que su medio perímetro es π. Se parte del hexágono: interior 3, exterior 2√3. Cada duplicación usa la regla de Arquímedes en la forma de Borchardt y Pfaff: <code>exterior′ = 2·exterior·interior / (exterior + interior)</code> y luego <code>interior′ = √(exterior′·interior)</code>. Equivalen a n·sen(π/n) y n·tan(π/n), sin introducir ningún valor de π.</p><p>Los vértices tampoco necesitan trigonometría: cada ángulo es 60° dividido por dos una y otra vez, así que <code>cos(θ/2) = √((1 + cos θ)/2)</code> y <code>sen(θ/2) = sen θ / (2 cos(θ/2))</code>. Un vértice son como mucho 32 de esas rotaciones. Con mucho zoom el círculo se dibuja como un polígono cuyos vértices se desvían menos de ¼ px.</p><p>Los números son de coma flotante IEEE de 64 bits, solo con + − × ÷ y una raíz cuadrada de Newton propia. Una prueba comprueba que el navegador (WebAssembly) y el programa nativo dan resultados idénticos. 786.432 lados dan 10 cifras coincidentes; los números de 64 bits llevan unas 16.</p><p>Todo es Plain Ada con contratos (paquetes Real_Math, Polygon_Pi, Polygon_View, Host_API), compilado a WebAssembly con AdaWebPack. La página habla con Ada solo con enteros. JavaScript solo dibuja los segmentos que calcula Ada y gestiona el tacto, los idiomas, el sonido y el informe.</p><p>El sonido sigue a los números (paquete Pi_Sound): cada duplicación toca la siguiente nota de una escala pentatónica de sol3 a si6; luego dos tonos suaves baten entre sí al ritmo que marca la distancia entre las cotas, 8 batidos por segundo con el hexágono, unos 0,4 cuando se funden. Arrastrar o ampliar hace sonar un zumbido que sube un semitono por cada dos octavas de zoom. La lupa (abajo a la derecha) se queda en un lado y se amplía sola, para que interior, círculo y exterior sigan separados en cada paso.</p>",
+    phoneCap: "En un móvil el control se detiene en 192 lados; la tabla muestra las 18 duplicaciones y una pantalla más ancha las dibuja todas.",
+    foldBody: "<p>El círculo tiene radio 1, así que su medio perímetro es π. Se parte del hexágono: interior 3, exterior 2√3. Cada duplicación usa la regla de Arquímedes en la forma de Borchardt y Pfaff: <code>exterior′ = 2·exterior·interior / (exterior + interior)</code> y luego <code>interior′ = √(exterior′·interior)</code>. Equivalen a n·sen(π/n) y n·tan(π/n), sin introducir ningún valor de π.</p><p>Los vértices tampoco necesitan trigonometría: cada ángulo es 60° dividido por dos una y otra vez, así que <code>cos(θ/2) = √((1 + cos θ)/2)</code> y <code>sen(θ/2) = sen θ / (2 cos(θ/2))</code>. Un vértice son como mucho 32 de esas rotaciones. Con mucho zoom el círculo se dibuja como un polígono cuyos vértices se desvían menos de ¼ px.</p><p>Los números son de coma flotante IEEE de 64 bits, solo con + − × ÷ y una raíz cuadrada de Newton propia. Una prueba comprueba que el navegador (WebAssembly) y el programa nativo dan resultados idénticos. 786.432 lados dan 10 cifras coincidentes; los números de 64 bits llevan unas 16.</p><p>Todo es Plain Ada con contratos (paquetes Real_Math, Polygon_Pi, Polygon_View, Host_API), compilado a WebAssembly con AdaWebPack. La página habla con Ada solo con enteros. JavaScript solo dibuja los segmentos que calcula Ada y gestiona el tacto, los idiomas, el sonido y el informe.</p><p>Cada duplicación toca una nota corta de una escala pentatónica, calculada en Ada (paquete Pi_Sound). Pulsa una vez «Toca para activar el sonido»; los iPhone solo permiten sonido tras un toque.</p>",
     credit: "Paso 1 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> y <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
   },
   fr: {
-    mag: "loupe : côté ×{z}",
-    gap: "Écart entre les polygones : {r} du rayon · {px} px à l’écran · {m} px dans la loupe.",
-    ratio: " Un doublement l’a réduit ×{x}.",
     title: "1 · Le π d’Archimède",
     lead: "Un polygone dans un cercle, un autre autour. À chaque doublement du nombre de côtés, π est serré plus étroitement entre les deux. Dix-sept doublements mènent l’hexagone à 786 432 côtés.",
-    hint: "Glisser pour déplacer · pincer ou molette pour zoomer · double tap : cercle entier · la loupe montre toujours un côté de près",
+    hint: "Glisser pour déplacer · pincer ou molette pour zoomer · double tap : cercle entier",
     sides: "{n} côtés", zoomEdge: "Zoomer sur un côté", reset: "Cercle entier",
     inside: "Polygone intérieur : demi-périmètre", outside: "Polygone extérieur : demi-périmètre",
     agreed: "Les deux bornes ont {d} chiffres en commun : ce sont des chiffres de π.",
@@ -163,10 +150,11 @@ const PAGE = { id: "pi", path: "pi/", strings: {
     tableTitle: "Les 18 doublements", colSides: "côtés", colInside: "intérieur", colOutside: "extérieur", colDigits: "chiffres",
     foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
     loadError: "Le cœur Ada ne s’est pas chargé :",
-    foldBody: "<p>Le cercle a un rayon 1, son demi-périmètre vaut donc π. On part de l’hexagone : intérieur 3, extérieur 2√3. Chaque doublement applique la règle d’Archimède sous la forme de Borchardt et Pfaff : <code>extérieur′ = 2·extérieur·intérieur / (extérieur + intérieur)</code>, puis <code>intérieur′ = √(extérieur′·intérieur)</code>. Cela donne n·sin(π/n) et n·tan(π/n) sans y mettre de valeur de π.</p><p>Les sommets non plus n’ont pas besoin de trigonométrie : chaque angle est 60° divisé par deux encore et encore, donc <code>cos(θ/2) = √((1 + cos θ)/2)</code> et <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Un sommet résulte d’au plus 32 rotations de ce type. En zoom profond, le cercle est un polygone dont les sommets s’écartent de moins de ¼ px.</p><p>Les calculs utilisent des flottants IEEE 64 bits, avec seulement + − × ÷ et une racine carrée de Newton maison. Un test vérifie que le navigateur (WebAssembly) et le programme natif affichent des résultats identiques. 786 432 côtés donnent 10 chiffres communs ; les nombres 64 bits en portent environ 16.</p><p>Tout est en Plain Ada avec contrats (paquets Real_Math, Polygon_Pi, Polygon_View, Host_API), compilé en WebAssembly avec AdaWebPack. La page parle à Ada uniquement en entiers. JavaScript ne fait que tracer les segments calculés par Ada et gérer le tactile, les langues, le son et le rapport.</p><p>Le son suit les nombres (paquet Pi_Sound) : chaque doublement joue la note suivante d’une gamme pentatonique de sol3 à si6 ; puis deux sons doux battent l’un contre l’autre au rythme de l’écart entre les bornes, 8 battements par seconde pour l’hexagone, environ 0,4 quand elles se rejoignent. Glisser ou zoomer fait entendre un bourdon qui monte d’un demi-ton tous les deux octaves de zoom. La loupe (en bas à droite) reste sur un côté et zoome toute seule, pour que l’intérieur, le cercle et l’extérieur restent séparés à chaque étape.</p>",
+    phoneCap: "Sur un téléphone, le curseur s’arrête à 192 côtés ; le tableau montre les 18 doublements et un écran plus large les dessine tous.",
+    foldBody: "<p>Le cercle a un rayon 1, son demi-périmètre vaut donc π. On part de l’hexagone : intérieur 3, extérieur 2√3. Chaque doublement applique la règle d’Archimède sous la forme de Borchardt et Pfaff : <code>extérieur′ = 2·extérieur·intérieur / (extérieur + intérieur)</code>, puis <code>intérieur′ = √(extérieur′·intérieur)</code>. Cela donne n·sin(π/n) et n·tan(π/n) sans y mettre de valeur de π.</p><p>Les sommets non plus n’ont pas besoin de trigonométrie : chaque angle est 60° divisé par deux encore et encore, donc <code>cos(θ/2) = √((1 + cos θ)/2)</code> et <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Un sommet résulte d’au plus 32 rotations de ce type. En zoom profond, le cercle est un polygone dont les sommets s’écartent de moins de ¼ px.</p><p>Les calculs utilisent des flottants IEEE 64 bits, avec seulement + − × ÷ et une racine carrée de Newton maison. Un test vérifie que le navigateur (WebAssembly) et le programme natif affichent des résultats identiques. 786 432 côtés donnent 10 chiffres communs ; les nombres 64 bits en portent environ 16.</p><p>Tout est en Plain Ada avec contrats (paquets Real_Math, Polygon_Pi, Polygon_View, Host_API), compilé en WebAssembly avec AdaWebPack. La page parle à Ada uniquement en entiers. JavaScript ne fait que tracer les segments calculés par Ada et gérer le tactile, les langues, le son et le rapport.</p><p>Chaque doublement joue une courte note d’une gamme pentatonique, calculée en Ada (paquet Pi_Sound). Touchez une fois « Touchez pour le son » ; l’iPhone n’autorise le son qu’après un toucher.</p>",
     credit: "Étape 1 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> et <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
-}, settings: () => (window.IT && IT.ready ? { level: IT.e.pp_level(), zoom_step: IT.e.pp_zoom_step(), canvas: [IT.w, IT.h] } : {}) };
+}, settings: () => (window.IT && IT.ready ? { level: IT.e.pp_level(), max_level: maxLevel(), zoom_step: IT.e.pp_zoom_step(), canvas: [IT.w, IT.h] } : {}) };
 </script>
 <script>
 /*@shell.js*/
@@ -174,8 +162,7 @@ const PAGE = { id: "pi", path: "pi/", strings: {
 <script>
 "use strict";
 const WASM_B64 = "__WASM_BASE64__";
-const IT = { ready: false, e: null, w: 0, h: 0, counts: [0, 0, 0], mag: { size: 0, counts: [0, 0, 0], meanX: [0, 0, 0] } };
-const mag = document.getElementById("mag"), mctx = mag.getContext("2d");
+const IT = { ready: false, e: null, w: 0, h: 0, counts: [0, 0, 0] };
 window.IT = IT;
 const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
 const levelIn = document.getElementById("level");
@@ -204,36 +191,7 @@ function resize() {
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   IT.w = w; IT.h = h;
-  const ms = Math.round(mag.getBoundingClientRect().width) || 120;
-  mag.width = Math.round(ms * dpr); mag.height = Math.round(ms * dpr);
-  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  IT.mag.size = ms;
-  document.getElementById("maglabel").style.bottom = (ms + 12) + "px";
-  if (IT.ready) { IT.e.pp_set_size(w, h); IT.e.pm_set_size(ms, ms); dirty = true; }
-}
-function sci(which) {
-  const m = IT.e.pp_gap(which, 0), x = IT.e.pp_gap(which, 1);
-  const mant = (m / 100).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (x >= -2 && x <= 3) return (m / 100 * Math.pow(10, x)).toLocaleString(lang, { maximumSignificantDigits: 3 });
-  return mant + " × 10<sup>" + String(x).replace("-", "−") + "</sup>";
-}
-function drawMagnifier() {
-  const e = IT.e, ms = IT.mag.size;
-  mctx.clearRect(0, 0, ms, ms);
-  for (const shape of [0, 2, 1]) {
-    const n = e.pm_trace(shape);
-    let sx = 0;
-    mctx.strokeStyle = COLORS[shape]; mctx.lineWidth = 2;
-    mctx.beginPath();
-    for (let i = 1; i <= n; i++) {
-      const x1 = e.pp_seg(i, 0), y1 = e.pp_seg(i, 1), x2 = e.pp_seg(i, 2), y2 = e.pp_seg(i, 3);
-      mctx.moveTo(x1, y1); mctx.lineTo(x2, y2); sx += (x1 + x2) / 2;
-    }
-    mctx.stroke();
-    IT.mag.counts[shape] = n; IT.mag.meanX[shape] = n ? sx / n : -1;
-  }
-  const z = Math.pow(2, e.pm_zoom_step() / 16);
-  document.getElementById("maglabel").textContent = fmt(t("mag"), { z: z < 1e6 ? num(Math.round(z)) : z.toExponential(1) });
+  if (IT.ready) { IT.e.pp_set_size(w, h); dirty = true; applyCap(); }
 }
 
 function draw() {
@@ -255,15 +213,6 @@ function draw() {
       note = s > 1 ? fmt(t("stride"), { s: num(s), e: (Math.max(1, e.pp_error_mpx()) / 1000).toLocaleString(lang, { maximumFractionDigits: 3 }) }) : t("allDrawn");
     }
   }
-  if (e.pp_mark(2)) {   // where the magnifier looks
-    ctx.strokeStyle = "#e8ecf4"; ctx.lineWidth = 1.5;
-    ctx.strokeRect(e.pp_mark(0) - 6, e.pp_mark(1) - 6, 12, 12);
-  }
-  drawMagnifier();
-  const k = e.pp_level(), ratio = e.pp_gap_ratio_milli();
-  document.getElementById("gap").innerHTML = fmt(t("gap"), { r: sci(0), px: sci(1), m: sci(2) })
-    + (k > 0 ? fmt(t("ratio"), { x: (ratio / 1000).toLocaleString(lang, { minimumFractionDigits: 3 }) }) : "");
-  if (AUDIO.drone) setDrone(e.pp_drone_mhz() / 1000);
   const z = e.pp_zoom_step();
   const factor = Math.pow(2, z / 16);
   document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: factor < 1e6 ? num(Math.round(factor)) : factor.toExponential(1) });
@@ -287,33 +236,33 @@ function buildTable() {
   for (let k = 0; k < e.pp_levels(); k++) {
     const tr = document.createElement("tr");
     tr.innerHTML = "<td>" + num(e.pp_sides(k)) + "</td><td class=mono>" + valueText(k, 0) + "</td><td class=mono>" + valueText(k, 1) + "</td><td>" + e.pp_agreed(k) + "</td>";
-    tr.addEventListener("click", () => setLevel(k));
+    tr.addEventListener("click", () => { if (k <= maxLevel()) setLevel(k); });
     body.appendChild(tr);
   }
 }
+// Phones (< 600 px wide) stop at level 5 = 192 sides; wider screens go to 17.
+const PHONE_MAX = 5;
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function maxLevel() { return isPhone() ? PHONE_MAX : IT.e.pp_levels() - 1; }
+function applyCap() {
+  if (!IT.ready) return;
+  const m = maxLevel();
+  levelIn.max = String(m);
+  document.getElementById("capnote").hidden = m === IT.e.pp_levels() - 1;
+  document.querySelectorAll("#rows tr").forEach((tr, i) => tr.classList.toggle("capped", i > m));
+  if (IT.e.pp_level() > m) { IT.e.pp_set_level(m); refreshText(); dirty = true; }
+}
 function setLevel(k) {
   const e = IT.e;
-  k = Math.max(0, Math.min(e.pp_levels() - 1, k));
+  k = Math.max(0, Math.min(maxLevel(), k));
   if (k === e.pp_level()) return;
-  e.pp_set_level(k); event("level", { k }); levelSound(k);
+  const up = k > e.pp_level();
+  e.pp_set_level(k); event("level", { k });
+  if (up) note("note:" + k, e.pp_note_mhz(k) / 1000); else blip(330);
+  IT.lastNote = { k, f: e.pp_note_mhz(k) / 1000 };
   refreshText(); dirty = true;
 }
-// Each doubling: a pentatonic step (Pi_Sound.Note_Millihertz), then two soft
-// tones whose difference is the beat from the pi bracket (Beat_Millihertz):
-// fast at the hexagon, slow as the bounds merge. No beating under reduced motion.
-function levelSound(k) {
-  const f = IT.e.pp_note_mhz(k) / 1000, beat = IT.e.pp_beat_mhz(k) / 1000;
-  withAudio("note:" + k, (c, t0) => {
-    tone(c, t0, f, 0.45, "triangle", 0.06);
-    if (!reducedMotion()) {
-      const low = f / 2;
-      tone(c, t0 + 0.12, low, 2.2, "sine", 0.035);
-      tone(c, t0 + 0.12, low + beat, 2.2, "sine", 0.035);
-    }
-  });
-  IT.lastNote = { k, f, beat };
-}
-PAGE.onLang = () => { if (IT.ready) { buildTable(); refreshText(); dirty = true; } };
+PAGE.onLang = () => { if (IT.ready) { buildTable(); applyCap(); refreshText(); dirty = true; } };
 
 // ---- Touch: drag pans, pinch zooms about the fingers, double-tap resets ----
 const pointers = new Map();
@@ -338,7 +287,6 @@ cv.addEventListener("pointerdown", (ev) => {
   try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic or already gone */ }
   pointers.set(ev.pointerId, local(ev));
   moved = 0;
-  startDrone(IT.e.pp_drone_mhz() / 1000);
   if (pointers.size === 2) pinch = pinchState();
 });
 cv.addEventListener("pointermove", (ev) => {
@@ -357,7 +305,6 @@ function endPointer(ev) {
   if (!pointers.has(ev.pointerId)) return;
   const p = pointers.get(ev.pointerId);
   pointers.delete(ev.pointerId);
-  if (pointers.size === 0) stopDrone();
   if (pointers.size < 2) { if (pinch) event("pinch", { zoom_step: IT.e.pp_zoom_step() }); pinch = null; }
   if (pointers.size === 0 && moved < 10 && ev.type === "pointerup") {
     const now = performance.now();
@@ -374,8 +321,6 @@ cv.addEventListener("wheel", (ev) => {
   ev.preventDefault();
   const [x, y] = local(ev);
   zoom(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
-  startDrone(IT.e.pp_drone_mhz() / 1000);
-  clearTimeout(IT.wheelTimer); IT.wheelTimer = setTimeout(stopDrone, 300);
 }, { passive: false });
 cv.addEventListener("dblclick", (ev) => ev.preventDefault());
 
@@ -411,10 +356,9 @@ async function wasmBytes() {
     IT.e = instance.exports;
     IT.e.it_init();
     IT.ready = true;
-    IT.version = IT.e.it_version_major() + "." + IT.e.it_version_minor() + "." + IT.e.it_version_patch();
     resize();
-    buildTable(); refreshText();
-    event("ready", { abi: IT.e.it_abi_version(), version: IT.version });
+    buildTable(); applyCap(); refreshText();
+    event("ready", { abi: IT.e.it_abi_version(), version: IT.e.it_version_major() + "." + IT.e.it_version_minor() + "." + IT.e.it_version_patch() });
   } catch (err) {
     recordError(err && err.stack || err, "pi/index.html", 0);
     document.getElementById("drawnote").textContent = t("loadError") + " " + err;

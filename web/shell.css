@@ -32,3 +32,8 @@ details[open] { padding-bottom: 10px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+.tapbar { max-width: 860px; margin: 8px auto 0; padding: 0 10px; }
+.tapsound { width: 100%; min-height: 56px; font-size: 1.1rem; font-weight: 700; background: #1f4a6e; border-color: var(--accent); }
+.tapsound.done { min-height: 44px; font-size: 1rem; font-weight: 400; background: #24304a; border-color: #3a4766; }
+.taphelp { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.taphelp[hidden] { display: none; }

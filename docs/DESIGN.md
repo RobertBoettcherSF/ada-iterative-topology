@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.1.1
+# ada-iterative-topology — design 0.1.2
 
-Status: item 1 landed as v0.1 and v0.1.1 (2026-11-29, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1, v0.1.1 (2026-11-29) and v0.1.2 (2026-11-30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -134,7 +134,7 @@ levels; "Zoom to an edge", "Whole circle"; live bounds with the agreed digits hi
 
 **Native runner** `bin/it`: `--version`, `pi` (the table), `raw` (determinism report).
 
-## 10a. v0.1.1 as landed (Go "OK" 23:39, 2026-11-29)
+## 10a. v0.1.1 and v0.1.2 as landed (Go "OK" 23:39, 2026-11-29)
 
 **Magnifier.** An inset (bottom right) stays on one edge (corner 0 to 1) and zooms itself so that
 the edge span fills it at every level (`Zoom_To_Edge` on a second view, `pm_set_size`,
@@ -156,6 +156,18 @@ off under reduced motion; all sound follows the Sound toggle.
 not pointerdown, which Firefox does not count) and resumed with a silent buffer; a one-time hint
 says the ring/silent switch mutes web audio. Flags play a short chime per language. The F9
 report adds `audio` (unlocked, muted, state, sample_rate, sounds played, last sound, drone).
+
+**v0.1.2 (Go "OK" 00:15, 2026-11-30)** takes the page back to the v0.1 look: the magnifier inset,
+the gap readout, the beating pair and the drone are gone from the page (their Ada stays, tested
+natively and in the determinism report). Phones (< 600 px) stop the slider and + at 192 sides
+(level 5); wider screens keep 786,432; the table lists all 18 rows everywhere. Each doubling plays
+one short note (`pp_note_mhz`). A large "Tap for sound" button, inside the touchend/click itself,
+sets `navigator.audioSession.type = "playback"` (Safari 16.4+, so the ring/silent switch does not
+mute Web Audio), creates or resumes the AudioContext (`webkitAudioContext` fallback), plays a
+440 Hz 0.3 s tone straight to the destination and plays a generated WAV through an `<audio>`
+element (HTML media is "playback" on older iOS). The F9 report records the state before, right
+after and 0.5 s after, the sample rate, the session type and whether `play()` resolved or the
+error name. Notes set the session type right before they sound.
 
 **Interface.** ABI 2: adds `it_version_patch`, `pm_*`, `pp_mark`, `pp_gap`,
 `pp_gap_ratio_milli`, `pp_note_mhz`, `pp_beat_mhz`, `pp_drone_mhz`.

@@ -131,14 +131,28 @@ def run(pw, browser_name, base):
         page.goto(base + "/docs/index.html")
         page.wait_for_selector("#steps li")
         common(page, tag + " hub")
-        # audio: a tap anywhere resumes the AudioContext (iPhone rule)
-        page.locator("p.lead").click()
+        # audio: the big "Tap for sound" button creates/resumes the context and plays a test tone
+        check(page.locator("#tap-sound").is_visible() and page.locator("#tap-sound").bounding_box()["height"] >= 52,
+              tag + " hub: Tap for sound button is large and visible")
+        if phone:
+            page.locator("#tap-sound").tap()
+        else:
+            page.locator("#tap-sound").click()
         try:
-            page.wait_for_function("window.AUDIO && AUDIO.ctx && AUDIO.ctx.state === 'running'", timeout=5000)
+            page.wait_for_function("window.AUDIO && AUDIO.ctx && AUDIO.ctx.state === 'running' && AUDIO.test && AUDIO.test.state_later", timeout=6000)
             running = True
         except Exception:
             running = False
-        check(running, tag + " hub: AudioContext running after a tap (" + str(page.evaluate("AUDIO.ctx && AUDIO.ctx.state")) + ")")
+        test = page.evaluate("AUDIO.test")
+        check(running and test["web_audio_tone"] is True and page.evaluate("AUDIO.taps") == 1,
+              tag + " hub: Tap for sound runs the AudioContext and plays the tone once " + json.dumps(test))
+        try:
+            page.wait_for_function("AUDIO.test.html_play !== 'pending'", timeout=4000)
+        except Exception:
+            pass
+        test = page.evaluate("AUDIO.test")
+        check(test["html_play"] == "resolved", tag + " hub: HTML audio fallback play() resolved (" + test["html_play"] + ")")
+        check("🔊" in page.locator("#tap-sound").inner_text(), tag + " hub: button shows sound on")
         check(page.locator("#steps li").count() == 8, tag + " hub: 8 steps")
         page.locator(".flag[data-lang=de]").click()
         check("Öffnen" in page.locator("a.go").inner_text(), tag + " hub: German labels")
@@ -166,21 +180,27 @@ def run(pw, browser_name, base):
               tag + " pi: doubling plays the next pentatonic note (A3)")
         page.locator("#minus").click()
         check(page.evaluate("IT.e.pp_level()") == 0, tag + " pi: − halves")
-        page.locator("#level").fill("17")
+        # drag the slider to its end (a value past max is clamped by the browser)
+        page.eval_on_selector("#level", "el => { el.value = '17'; el.dispatchEvent(new Event('input')); }")
         page.wait_for_timeout(100)
-        check(page.evaluate("IT.e.pp_level()") == 17, tag + " pi: slider to 17")
-        check("786,432" in page.locator("#sides").inner_text(), tag + " pi: 786,432 sides")
-        check(page.locator("#vin b").inner_text() == "3.141592653", tag + " pi: 10 agreed digits highlighted")
-        # magnifier: visible, three distinct curves at 786,432 sides
+        check(page.locator("#rows tr").count() == 18, tag + " pi: table lists all 18 rows")
+        if phone:
+            check(page.evaluate("IT.e.pp_level()") == 5 and page.locator("#level").get_attribute("max") == "5",
+                  tag + " pi: phone slider stops at level 5")
+            check(page.locator("#sides").inner_text() == "192 sides", tag + " pi: phone max is 192 sides")
+            page.locator("#plus").click()
+            check(page.evaluate("IT.e.pp_level()") == 5, tag + " pi: phone + stays at 192")
+            page.locator("#rows tr").nth(17).dispatch_event("click")
+            check(page.evaluate("IT.e.pp_level()") == 5, tag + " pi: phone table row 17 stays at 192")
+            check(page.locator("#capnote").is_visible(), tag + " pi: phone cap note shown")
+        else:
+            check(page.evaluate("IT.e.pp_level()") == 17, tag + " pi: slider to 17")
+            check("786,432" in page.locator("#sides").inner_text(), tag + " pi: 786,432 sides")
+            check(page.locator("#vin b").inner_text() == "3.141592653", tag + " pi: 10 agreed digits highlighted")
+            check(not page.locator("#capnote").is_visible(), tag + " pi: no cap note on a wide screen")
+        check(page.locator("#mag").count() == 0 and page.locator("#gap").count() == 0, tag + " pi: no magnifier or gap readout (v0.1 look)")
         page.wait_for_timeout(150)
-        box = page.locator("#mag").bounding_box()
-        mag = page.evaluate("IT.mag")
-        mx = mag["meanX"]
-        check(box and box["width"] >= 100 and box["height"] >= 100, tag + " pi: magnifier visible " + str(box))
-        check(min(mag["counts"]) >= 1 and mx[1] + 8 < mx[0] < mx[2] - 8,
-              tag + " pi: magnifier shows inside < circle < outside apart " + json.dumps(mag))
-        check("×4.000" in page.locator("#gap").inner_text(), tag + " pi: gap readout shrinks ×4.000")
-        page.screenshot(path=os.path.join(SHOTS, f"pi-mag-{browser_name}-{w}.png"), full_page=False)
+        page.screenshot(path=os.path.join(SHOTS, f"pi-max-{browser_name}-{w}.png"), full_page=False)
         # one-finger drag pans
         s0 = trace_sum(page)
         touch(page, "pointerdown", [[1, 100, 100]])
@@ -203,8 +223,8 @@ def run(pw, browser_name, base):
         check(page.evaluate("IT.e.pp_zoom_step()") == 0, tag + " pi: double tap resets")
         page.locator("#edge").click()
         page.wait_for_timeout(150)
-        check(page.evaluate("IT.e.pp_zoom_step()") > 500 and page.evaluate("IT.counts[1] >= 1 && IT.e.pp_stride() === 1"),
-              tag + " pi: zoom to edge shows real 786,432-gon edges")
+        check(page.evaluate("IT.e.pp_zoom_step()") > (100 if phone else 500) and page.evaluate("IT.counts[1] >= 1 && IT.e.pp_stride() === 1"),
+              tag + " pi: zoom to edge shows real polygon edges")
         os.makedirs(SHOTS, exist_ok=True)
         page.screenshot(path=os.path.join(SHOTS, f"pi-edge-{browser_name}-{w}.png"), full_page=False)
         page.locator("#whole").click()

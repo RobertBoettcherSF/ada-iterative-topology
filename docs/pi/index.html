@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="v0.1 b20261129-2230 0d217cc">
+<meta name="description" content="Archimedes squeezes pi between polygons: Plain Ada in WebAssembly, step 1 of The Point at Infinity.">
+<title>1 · Archimedes' π — ada-iterative-topology</title>
+<style>
+/* Shared page shell (hub and item pages): mobile first, 320 px and up. */
+:root { --bg: #0f1420; --panel: #182033; --ink: #e8ecf4; --dim: #9aa6bd; --accent: #7cc4ff; --warm: #ffb36b; --ok: #8be08b; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+a { color: var(--accent); }
+@media (max-width: 600px) { header.bar { position: static !important; } }
+header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel); position: sticky; top: 0; z-index: 5; }
+header.bar h1 { font-size: 1.05rem; margin: 0 auto 0 0; flex: 1 1 140px; }
+header.bar h1 a { color: inherit; text-decoration: none; }
+.tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+button, .btn { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #3a4766; background: #24304a;
+  color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { background: #31415f; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flag { width: 44px; height: 44px; padding: 10px 6px !important; display: inline-flex; align-items: center; justify-content: center; background: none; border-color: transparent; }
+.flag svg { width: 30px; height: 20px; display: block; border: 1px solid #000; }
+.flag[aria-pressed="true"] { border-color: var(--ink); }
+main { max-width: 860px; margin: 0 auto; padding: 10px; }
+.lead { font-size: 1.08rem; margin: 6px 0 12px; }
+footer { max-width: 860px; margin: 18px auto 0; padding: 12px 10px 28px; color: var(--dim); font-size: .88rem; border-top: 1px solid #2a3550; }
+.stamp { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; color: var(--dim); word-break: break-all; }
+details { background: var(--panel); border-radius: 12px; padding: 0 12px; margin: 12px 0; }
+details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+details[open] { padding-bottom: 10px; }
+.banner { background: #3b2f12; color: #ffe2a8; padding: 8px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner[hidden], .modal[hidden] { display: none !important; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
+.modal .box { background: var(--panel); border-radius: 14px; padding: 14px; width: min(460px, 100%); }
+.modal textarea { width: 100%; min-height: 90px; font: inherit; border-radius: 8px; border: 1px solid #3a4766; background: #0f1420; color: var(--ink); padding: 8px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+.stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+#cv { display: block; width: 100%; touch-action: none; cursor: grab; }
+#cv:active { cursor: grabbing; }
+.hint { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: .78rem; color: var(--dim); pointer-events: none; }
+.legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.zoomtag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; }
+.controls { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; margin: 12px 0 6px; }
+.controls button { font-size: 1.4rem; font-weight: 700; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
+.sides { text-align: center; font-size: 1.25rem; font-weight: 700; margin: 2px 0 8px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.actions button { flex: 1 1 140px; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout .v { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: clamp(.95rem, 4.6vw, 1.2rem); word-break: break-all; }
+.readout .v b { color: var(--ok); font-weight: 700; }
+.readout .lbl { font-size: .85rem; color: var(--dim); }
+.in { color: var(--accent); } .out { color: var(--warm); }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+th, td { padding: 6px 4px; text-align: right; border-bottom: 1px solid #2a3550; white-space: nowrap; }
+td.mono { font-size: .78rem; }
+tbody tr { cursor: pointer; }
+tbody tr.cur { background: #24304a; }
+th:first-child, td:first-child { text-align: right; }
+</style>
+</head>
+<body>
+<div id="newer" class="banner" hidden><span data-t="newer"></span> <span id="newer-stamp" class="mono"></span><button id="newer-reload" data-t="reload"></button></div>
+<div id="crash" class="banner" hidden><span data-t="crash"></span><button id="crash-ok" data-t="dismiss"></button></div>
+<header class="bar">
+  <h1><a href="../" data-t="title"></a></h1>
+  <div class="tools">
+    <button class="flag" data-lang="en-GB" title="English" aria-label="English"><svg viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0 0l60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30M60 0L0 30" stroke="#C8102E" stroke-width="2"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/></svg></button>
+    <button class="flag" data-lang="de" title="Deutsch" aria-label="Deutsch"><svg viewBox="0 0 5 3"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#D00"/><rect y="2" width="5" height="1" fill="#FFCE00"/></svg></button>
+    <button class="flag" data-lang="es" title="Español" aria-label="Español"><svg viewBox="0 0 4 3"><rect width="4" height="3" fill="#AA151B"/><rect y=".75" width="4" height="1.5" fill="#F1BF00"/></svg></button>
+    <button class="flag" data-lang="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2"><rect width="1" height="2" fill="#002395"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ED2939"/></svg></button>
+    <button id="sound" aria-pressed="false"></button>
+    <button id="debug" data-t="debug"></button>
+  </div>
+</header>
+
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="polygons and circle"></canvas>
+    <div class="legend"><span><i style="background:#9aa6bd"></i><span data-t="legendCircle"></span></span><span class="in"><i style="background:#7cc4ff"></i><span data-t="legendInner"></span></span><span class="out"><i style="background:#ffb36b"></i><span data-t="legendOuter"></span></span></div>
+    <div class="zoomtag" id="zoomtag"></div>
+    <div class="hint" data-t="hint"></div>
+  </div>
+  <div class="controls">
+    <button id="minus" aria-label="halve">−</button>
+    <input id="level" type="range" min="0" max="17" step="1" value="0" aria-label="doublings">
+    <button id="plus" aria-label="double">+</button>
+  </div>
+  <div class="sides" id="sides"></div>
+  <div class="actions"><button id="edge" data-t="zoomEdge"></button><button id="whole" data-t="reset"></button></div>
+  <div class="readout" aria-live="polite">
+    <div class="lbl out" data-t="outside"></div><div class="v" id="vout"></div>
+    <div class="lbl" style="margin-top:6px">π = 3.14159265358979…</div>
+    <div class="lbl in" style="margin-top:6px" data-t="inside"></div><div class="v" id="vin"></div>
+    <p class="note" id="agreed"></p>
+    <p class="note" id="drawnote"></p>
+  </div>
+  <details>
+    <summary data-t="tableTitle"></summary>
+    <div class="tablewrap"><table>
+      <thead><tr><th data-t="colSides"></th><th data-t="colInside"></th><th data-t="colOutside"></th><th data-t="colDigits"></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </details>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<div id="report" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rp-title">
+  <div class="box">
+    <h2 id="rp-title" data-t="rpTitle" style="margin-top:0;font-size:1.1rem"></h2>
+    <label for="expect" data-t="rpPrompt"></label>
+    <textarea id="expect"></textarea>
+    <p class="stamp stamp-text"></p>
+    <div class="row"><button id="rp-download" data-t="download"></button><button id="rp-cancel" data-t="cancel"></button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const PAGE = { id: "pi", path: "pi/", strings: {
+  "en-GB": {
+    title: "1 · Archimedes' π",
+    lead: "Put one polygon inside a circle and one around it. Each time you double their sides, π is squeezed tighter between them. Seventeen doublings take the hexagon to 786,432 sides.",
+    hint: "Drag to move · pinch or wheel to zoom · double-tap for the whole circle",
+    sides: "{n} sides", zoomEdge: "Zoom to an edge", reset: "Whole circle",
+    inside: "Inside polygon: half its perimeter", outside: "Outside polygon: half its perimeter",
+    agreed: "Both bounds agree on {d} digits, so these are π's digits.",
+    stride: "Every {s}th corner is drawn at this zoom; the others would move a line by less than {e} px.",
+    allDrawn: "Every corner in view is drawn.", limit: "Deepest zoom: 64-bit numbers cannot resolve finer.",
+    legendCircle: "circle", legendInner: "inside", legendOuter: "outside", zoom: "zoom ×{z}",
+    tableTitle: "All 18 doublings", colSides: "sides", colInside: "inside", colOutside: "outside", colDigits: "digits",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>The circle has radius 1, so its half-perimeter is π. Start with the hexagon: inside 3, outside 2√3. Each doubling uses Archimedes' rule in its Borchardt–Pfaff form: <code>outside′ = 2·outside·inside / (outside + inside)</code>, then <code>inside′ = √(outside′·inside)</code>. These equal n·sin(π/n) and n·tan(π/n), but no value of π goes in.</p><p>Corners need no trigonometry either: every angle is 60° halved again and again, so <code>cos(θ/2) = √((1 + cos θ)/2)</code> and <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. A corner is at most 32 such rotations. Far zooms draw the circle as a polygon whose corners are less than ¼ px off.</p><p>Numbers are IEEE 64-bit floating point using only + − × ÷ and a home-made Newton square root. A test checks that the browser (WebAssembly) and the native program print identical results. 786,432 sides give 10 agreed digits; 64-bit numbers hold about 16.</p><p>All of this is Plain Ada with contracts (packages Real_Math, Polygon_Pi, Polygon_View, Host_API), compiled to WebAssembly with AdaWebPack. The page talks to Ada in integers only. JavaScript only draws the segments Ada computes and handles touch, languages, sound and the report.</p>",
+    credit: "Step 1 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> and <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "1 · Archimedes' π",
+    lead: "Ein Vieleck liegt im Kreis, eines um ihn herum. Jedes Verdoppeln der Ecken drückt π enger zwischen die beiden. Siebzehn Verdopplungen machen aus dem Sechseck 786.432 Ecken.",
+    hint: "Ziehen verschiebt · Zwei Finger oder Mausrad zoomen · Doppeltippen zeigt den ganzen Kreis",
+    sides: "{n} Ecken", zoomEdge: "Auf eine Kante zoomen", reset: "Ganzer Kreis",
+    inside: "Inneres Vieleck: halber Umfang", outside: "Äußeres Vieleck: halber Umfang",
+    agreed: "Beide Schranken stimmen in {d} Ziffern überein – das sind Ziffern von π.",
+    stride: "Bei diesem Zoom wird jede {s}. Ecke gezeichnet; die übrigen verschöben eine Linie um weniger als {e} px.",
+    allDrawn: "Alle sichtbaren Ecken werden gezeichnet.", limit: "Tiefster Zoom: 64-Bit-Zahlen lösen nicht feiner auf.",
+    legendCircle: "Kreis", legendInner: "innen", legendOuter: "außen", zoom: "Zoom ×{z}",
+    tableTitle: "Alle 18 Verdopplungen", colSides: "Ecken", colInside: "innen", colOutside: "außen", colDigits: "Ziffern",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Der Kreis hat Radius 1, sein halber Umfang ist also π. Start ist das Sechseck: innen 3, außen 2√3. Jede Verdopplung nutzt die Regel des Archimedes in der Form von Borchardt und Pfaff: <code>außen′ = 2·außen·innen / (außen + innen)</code>, dann <code>innen′ = √(außen′·innen)</code>. Das ergibt n·sin(π/n) und n·tan(π/n), ohne dass π hineingesteckt wird.</p><p>Auch die Ecken brauchen keine Trigonometrie: Jeder Winkel ist 60°, immer wieder halbiert, also <code>cos(θ/2) = √((1 + cos θ)/2)</code> und <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Eine Ecke entsteht aus höchstens 32 solchen Drehungen. Bei starkem Zoom ist der Kreis ein Vieleck, dessen Ecken weniger als ¼ px abweichen.</p><p>Gerechnet wird mit IEEE-64-Bit-Gleitkommazahlen, nur mit + − × ÷ und einer eigenen Newton-Wurzel. Ein Test prüft, dass Browser (WebAssembly) und natives Programm identische Ergebnisse ausgeben. 786.432 Ecken ergeben 10 übereinstimmende Ziffern; 64-Bit-Zahlen tragen etwa 16.</p><p>Alles ist Plain Ada mit Verträgen (Pakete Real_Math, Polygon_Pi, Polygon_View, Host_API), mit AdaWebPack nach WebAssembly übersetzt. Die Seite spricht mit Ada nur in ganzen Zahlen. JavaScript zeichnet nur die von Ada berechneten Strecken und kümmert sich um Touch, Sprachen, Ton und den Bericht.</p>",
+    credit: "Schritt 1 des mathematischen Bogens aus dem Manim-Video „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> und <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "1 · El π de Arquímedes",
+    lead: "Un polígono dentro de un círculo y otro alrededor. Cada vez que se duplican sus lados, π queda más apretado entre ambos. Diecisiete duplicaciones llevan el hexágono a 786.432 lados.",
+    hint: "Arrastra para mover · pellizca o usa la rueda para ampliar · doble toque: círculo entero",
+    sides: "{n} lados", zoomEdge: "Ampliar un lado", reset: "Círculo entero",
+    inside: "Polígono interior: medio perímetro", outside: "Polígono exterior: medio perímetro",
+    agreed: "Las dos cotas coinciden en {d} cifras: son cifras de π.",
+    stride: "Con este zoom se dibuja uno de cada {s} vértices; los demás moverían una línea menos de {e} px.",
+    allDrawn: "Se dibujan todos los vértices visibles.", limit: "Zoom máximo: los números de 64 bits no dan más detalle.",
+    legendCircle: "círculo", legendInner: "interior", legendOuter: "exterior", zoom: "zoom ×{z}",
+    tableTitle: "Las 18 duplicaciones", colSides: "lados", colInside: "interior", colOutside: "exterior", colDigits: "cifras",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>El círculo tiene radio 1, así que su medio perímetro es π. Se parte del hexágono: interior 3, exterior 2√3. Cada duplicación usa la regla de Arquímedes en la forma de Borchardt y Pfaff: <code>exterior′ = 2·exterior·interior / (exterior + interior)</code> y luego <code>interior′ = √(exterior′·interior)</code>. Equivalen a n·sen(π/n) y n·tan(π/n), sin introducir ningún valor de π.</p><p>Los vértices tampoco necesitan trigonometría: cada ángulo es 60° dividido por dos una y otra vez, así que <code>cos(θ/2) = √((1 + cos θ)/2)</code> y <code>sen(θ/2) = sen θ / (2 cos(θ/2))</code>. Un vértice son como mucho 32 de esas rotaciones. Con mucho zoom el círculo se dibuja como un polígono cuyos vértices se desvían menos de ¼ px.</p><p>Los números son de coma flotante IEEE de 64 bits, solo con + − × ÷ y una raíz cuadrada de Newton propia. Una prueba comprueba que el navegador (WebAssembly) y el programa nativo dan resultados idénticos. 786.432 lados dan 10 cifras coincidentes; los números de 64 bits llevan unas 16.</p><p>Todo es Plain Ada con contratos (paquetes Real_Math, Polygon_Pi, Polygon_View, Host_API), compilado a WebAssembly con AdaWebPack. La página habla con Ada solo con enteros. JavaScript solo dibuja los segmentos que calcula Ada y gestiona el tacto, los idiomas, el sonido y el informe.</p>",
+    credit: "Paso 1 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> y <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "1 · Le π d’Archimède",
+    lead: "Un polygone dans un cercle, un autre autour. À chaque doublement du nombre de côtés, π est serré plus étroitement entre les deux. Dix-sept doublements mènent l’hexagone à 786 432 côtés.",
+    hint: "Glisser pour déplacer · pincer ou molette pour zoomer · double tap : cercle entier",
+    sides: "{n} côtés", zoomEdge: "Zoomer sur un côté", reset: "Cercle entier",
+    inside: "Polygone intérieur : demi-périmètre", outside: "Polygone extérieur : demi-périmètre",
+    agreed: "Les deux bornes ont {d} chiffres en commun : ce sont des chiffres de π.",
+    stride: "À ce zoom, un sommet sur {s} est dessiné ; les autres déplaceraient un trait de moins de {e} px.",
+    allDrawn: "Tous les sommets visibles sont dessinés.", limit: "Zoom maximal : les nombres 64 bits ne voient pas plus fin.",
+    legendCircle: "cercle", legendInner: "intérieur", legendOuter: "extérieur", zoom: "zoom ×{z}",
+    tableTitle: "Les 18 doublements", colSides: "côtés", colInside: "intérieur", colOutside: "extérieur", colDigits: "chiffres",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Le cercle a un rayon 1, son demi-périmètre vaut donc π. On part de l’hexagone : intérieur 3, extérieur 2√3. Chaque doublement applique la règle d’Archimède sous la forme de Borchardt et Pfaff : <code>extérieur′ = 2·extérieur·intérieur / (extérieur + intérieur)</code>, puis <code>intérieur′ = √(extérieur′·intérieur)</code>. Cela donne n·sin(π/n) et n·tan(π/n) sans y mettre de valeur de π.</p><p>Les sommets non plus n’ont pas besoin de trigonométrie : chaque angle est 60° divisé par deux encore et encore, donc <code>cos(θ/2) = √((1 + cos θ)/2)</code> et <code>sin(θ/2) = sin θ / (2 cos(θ/2))</code>. Un sommet résulte d’au plus 32 rotations de ce type. En zoom profond, le cercle est un polygone dont les sommets s’écartent de moins de ¼ px.</p><p>Les calculs utilisent des flottants IEEE 64 bits, avec seulement + − × ÷ et une racine carrée de Newton maison. Un test vérifie que le navigateur (WebAssembly) et le programme natif affichent des résultats identiques. 786 432 côtés donnent 10 chiffres communs ; les nombres 64 bits en portent environ 16.</p><p>Tout est en Plain Ada avec contrats (paquets Real_Math, Polygon_Pi, Polygon_View, Host_API), compilé en WebAssembly avec AdaWebPack. La page parle à Ada uniquement en entiers. JavaScript ne fait que tracer les segments calculés par Ada et gérer le tactile, les langues, le son et le rapport.</p>",
+    credit: "Étape 1 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Approximations_of_pi\">Approximations of π</a> et <a href=\"https://en.wikipedia.org/wiki/Method_of_exhaustion\">Method of exhaustion</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.IT && IT.ready ? { level: IT.e.pp_level(), zoom_step: IT.e.pp_zoom_step(), canvas: [IT.w, IT.h] } : {}) };
+</script>
+<script>
+// Shared page shell: languages (D-025), sound toggle, reduced motion, stamp
+// and version check (D-005), Debug button + F9 light report (D-009) with a
+// crash notice after reload. Each page defines PAGE = { id, strings, settings() }.
+"use strict";
+const REPO = "RobertBoettcherSF/ada-iterative-topology";
+const STAMP = document.querySelector("meta[name=stamp]").content;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("it." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("it." + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+};
+const LOG = { errors: [], events: [], started: Date.now(), frames: 0, fpsSamples: [] };
+function event(name, data) { LOG.events.push({ t: Date.now() - LOG.started, name, ...(data || {}) }); if (LOG.events.length > 80) LOG.events.shift(); }
+function recordError(msg, file, line, col) {
+  LOG.errors.push({ t: Date.now() - LOG.started, msg: String(msg), file: file || "", line: line || 0, col: col || 0 });
+  store.set("crash", { stamp: STAMP, page: PAGE.id, when: new Date().toISOString(), msg: String(msg), file: file || "", line: line || 0 });
+}
+window.addEventListener("error", (e) => recordError(e.message, e.filename, e.lineno, e.colno));
+window.addEventListener("unhandledrejection", (e) => recordError("unhandled rejection: " + (e.reason && e.reason.stack || e.reason)));
+
+const SHELL_STRINGS = {
+  "en-GB": { sound: "Sound", soundOff: "Sound off", debug: "Debug", rpTitle: "Debug report (F9)", rpPrompt: "What did you expect? (optional)",
+    download: "Download", cancel: "Cancel", newer: "A newer version is online:", reload: "Load it",
+    crash: "The last visit hit an error. Press Debug to download a report.", dismiss: "OK" },
+  de: { sound: "Ton", soundOff: "Ton aus", debug: "Debug", rpTitle: "Debug-Bericht (F9)", rpPrompt: "Was hast du erwartet? (optional)",
+    download: "Herunterladen", cancel: "Abbrechen", newer: "Eine neuere Version ist online:", reload: "Laden",
+    crash: "Beim letzten Besuch trat ein Fehler auf. Debug lädt einen Bericht herunter.", dismiss: "OK" },
+  es: { sound: "Sonido", soundOff: "Sin sonido", debug: "Debug", rpTitle: "Informe de depuración (F9)", rpPrompt: "¿Qué esperabas? (opcional)",
+    download: "Descargar", cancel: "Cancelar", newer: "Hay una versión más reciente:", reload: "Cargar",
+    crash: "La última visita tuvo un error. Pulsa Debug para descargar un informe.", dismiss: "OK" },
+  fr: { sound: "Son", soundOff: "Son coupé", debug: "Debug", rpTitle: "Rapport de débogage (F9)", rpPrompt: "Qu’attendiez-vous ? (facultatif)",
+    download: "Télécharger", cancel: "Annuler", newer: "Une version plus récente est en ligne :", reload: "Charger",
+    crash: "La dernière visite a rencontré une erreur. Debug télécharge un rapport.", dismiss: "OK" },
+};
+const LANGS = ["en-GB", "de", "es", "fr"];
+function pickLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (LANGS.includes(q)) return q;
+  const s = store.get("lang", null);
+  if (LANGS.includes(s)) return s;
+  const n = (navigator.language || "en").slice(0, 2);
+  return { de: "de", es: "es", fr: "fr" }[n] || "en-GB";
+}
+let lang = pickLang();
+function t(key) { const p = PAGE.strings[lang] || PAGE.strings["en-GB"]; const s = SHELL_STRINGS[lang];
+  return (p && p[key]) ?? (s && s[key]) ?? PAGE.strings["en-GB"][key] ?? SHELL_STRINGS["en-GB"][key] ?? key; }
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-th]").forEach((el) => { el.innerHTML = t(el.dataset.th); });
+  document.querySelectorAll(".flag").forEach((f) => f.setAttribute("aria-pressed", String(f.dataset.lang === lang)));
+  updateSoundButton();
+  if (PAGE.onLang) PAGE.onLang();
+}
+document.querySelectorAll(".flag").forEach((f) => f.addEventListener("click", () => {
+  lang = f.dataset.lang; store.set("lang", lang); event("lang", { lang }); applyLang(); blip(660);
+}));
+
+// Sound: soft blips only, unlocked on the first tap anywhere, silent when hidden.
+let soundOn = store.get("sound", true);
+let audio = null;
+function unlockAudio() {
+  if (audio) return;
+  try { audio = new (window.AudioContext || window.webkitAudioContext)(); event("audio_unlocked"); } catch (e) { audio = null; }
+}
+window.addEventListener("pointerdown", unlockAudio, { once: true, capture: true });
+window.addEventListener("keydown", unlockAudio, { once: true, capture: true });
+document.addEventListener("visibilitychange", () => { if (audio) { (document.hidden ? audio.suspend() : audio.resume()).catch(() => {}); } });  // the promise rejects when leaving the page
+function blip(freq) {
+  if (!soundOn || !audio || document.hidden) return;
+  const o = audio.createOscillator(), g = audio.createGain(), now = audio.currentTime;
+  o.type = "sine"; o.frequency.value = freq || 520;
+  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(0.05, now + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+  o.connect(g).connect(audio.destination); o.start(now); o.stop(now + 0.14);
+}
+const soundBtn = document.getElementById("sound");
+function updateSoundButton() { soundBtn.textContent = soundOn ? "🔊 " + t("sound") : "🔇 " + t("soundOff"); soundBtn.setAttribute("aria-pressed", String(!soundOn)); }
+soundBtn.addEventListener("click", () => { soundOn = !soundOn; store.set("sound", soundOn); event("sound", { on: soundOn }); updateSoundButton(); blip(440); });
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// FPS: frames actually drawn per second, sampled each second.
+function countFrame() { LOG.frames++; }
+setInterval(() => { LOG.fpsSamples.push(LOG.frames); LOG.frames = 0; if (LOG.fpsSamples.length > 60) LOG.fpsSamples.shift(); }, 1000);
+
+// F9 light report (D-009): settings, fps, errors; stamp in name and body (D-005).
+const modal = document.getElementById("report");
+function openReport() { event("report_open"); modal.hidden = false; document.getElementById("expect").focus(); }
+function downloadReport() {
+  const fps = LOG.fpsSamples.filter((f) => f > 0);
+  const report = {
+    schema: "it-light-report v1", stamp: STAMP, page: PAGE.id, url: location.href, created: new Date().toISOString(),
+    expected: document.getElementById("expect").value,
+    settings: { lang, sound: soundOn, reduced_motion: reducedMotion(), ...(PAGE.settings ? PAGE.settings() : {}) },
+    fps: { samples: LOG.fpsSamples.slice(-20), mean_when_drawing: fps.length ? Math.round(fps.reduce((a, b) => a + b, 0) / fps.length) : 0 },
+    errors: LOG.errors, previous_crash: store.get("crash", null), events: LOG.events,
+    environment: { ua: navigator.userAgent, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, touch: navigator.maxTouchPoints || 0 },
+  };
+  const name = "it-report-" + PAGE.id + "-" + STAMP.replace(/[^A-Za-z0-9.-]+/g, "_") + ".json";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 800);
+  event("report_saved", { name }); modal.hidden = true; store.set("crash", null);
+  document.getElementById("crash").hidden = true;
+}
+document.getElementById("debug").addEventListener("click", openReport);
+document.getElementById("rp-download").addEventListener("click", downloadReport);
+document.getElementById("rp-cancel").addEventListener("click", () => { modal.hidden = true; });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F9" || e.code === "F9") { e.preventDefault(); openReport(); }
+  if ((e.key === "Escape" || e.code === "Escape") && !modal.hidden) modal.hidden = true;
+});
+
+// Crash notice after reload.
+const lastCrash = store.get("crash", null);
+if (lastCrash) document.getElementById("crash").hidden = false;
+document.getElementById("crash-ok").addEventListener("click", () => { store.set("crash", null); document.getElementById("crash").hidden = true; });
+
+// Version check (D-005): the raw origin, never githack; no-store.
+document.querySelectorAll(".stamp-text").forEach((el) => { el.textContent = STAMP; });
+(function checkVersion() {
+  const live = /github\.io$|githack\.com$/.test(location.hostname);
+  const url = live ? "https://raw.githubusercontent.com/" + REPO + "/main/docs/version.txt" : "version.txt";
+  fetch(url + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((txt) => {
+    const remote = txt.trim();
+    if (remote && remote !== STAMP && live) {
+      document.getElementById("newer-stamp").textContent = remote;
+      document.getElementById("newer").hidden = false;
+      event("newer_version", { remote });
+    }
+  }).catch(() => {});
+})();
+document.getElementById("newer-reload").addEventListener("click", () => {
+  location.href = "https://robertboettchersf.github.io/ada-iterative-topology/" + (PAGE.path || "") + "?v=" + Date.now();
+});
+
+</script>
+<script>
+"use strict";
+const WASM_B64 = "AGFzbQEAAAABYA9gAAF/YAAAYAF/AX9gA39/fwF/YAJ/fwBgAX8AYAN/f38AYAJ/fwF/YAJ8fwF+YAZ/f39+f38AYAV/f3x8fwF+YAR/f39/AGAFf39/f38AYAd/f39/f39/AGACfH8BfAMjIgAAAAEAAgIDBAUABAYBAQACBwAAAAQIBAkKCwwLDQ4IAwMFBAEAgAIGCQF/AUHAksQACwedAhYGbWVtb3J5AgAOaXRfYWJpX3ZlcnNpb24AABBpdF92ZXJzaW9uX21ham9yAAEQaXRfdmVyc2lvbl9taW5vcgACB2l0X2luaXQAAwlwcF9sZXZlbHMABAhwcF9zaWRlcwAFCXBwX2FncmVlZAAGCHBwX2NodW5rAAcLcHBfc2V0X3NpemUACAxwcF9zZXRfbGV2ZWwACQhwcF9sZXZlbAAKBnBwX3BhbgALB3BwX3pvb20ADAhwcF9yZXNldAANDHBwX3pvb21fZWRnZQAODHBwX3pvb21fc3RlcAAPCHBwX3RyYWNlABAGcHBfc2VnABEJcHBfc3RyaWRlABIMcHBfZXJyb3JfbXB4ABMOcHBfdHJhY2VfbGV2ZWwAFAq+RiIEAEEBCwQAQQALBABBAQvTAQEBfyOAgICAAEHQCGsiACSAgICAACAAQcAEaiAAEJeAgIAAQaiJgIAAIABBwARqQZAEEKCAgIAAGiAAIAAQlYCAgABBuI2AgAAgAEHABBCggICAABpBAEIANwOAkoCAAEEAQgA3A/iRgIAAQQBCADcDoJKEgABBAEGGAzYCkJKAgABBAEKAgICA4DA3A4iSgIAAQZiSgIAAQQBBhIAEEKGAgIAAGkEAQgE3A6iShIAAQQBBAToAoImAgABBAEEANgKwkoSAACAAQdAIaiSAgICAAAsEAEESCzQBAX9BfyEBAkBBAC0AoImAgABBAXFFDQAgAEESTw0AIABBBXRBuI2AgABqKAIAIQELIAELNAEBf0F/IQECQEEALQCgiYCAAEEBcUUNACAAQRJPDQAgAEEFdEHQjYCAAGooAgAhAQsgAQuwAQIBfwJ+QX8hAwJAQQAtAKCJgIAAQQFxRQ0AIABBEUsNACABQX9MDQACQCABQQFNDQBBfw8LAkAgAkEATg0AQX8PC0F/IQMgAkEETg0AQgEhBCAAQQV0QRBBCCABG3JBuI2AgABqKwMAIAEQloCAgAAhBQJAIAJBA08NACACQQN0QYCIgIAAaikDACEECyAFIAR/QqCNBkIKIAIbIgSBIgVCP4cgBIMgBXynIQMLIAMLRwACQEEALQCgiYCAAEUNACAAQQBMDQAgAEGAwABLDQAgAUEBSA0AIAFBgcAATg0AQQAgATYCkJKAgABBACAANgKMkoCAAAsLJgACQEEALQCgiYCAAEEBcUUNACAAQRFLDQBBACAANgKYkoCAAAsLFwBBACgCmJKAgABBf0EALQCgiYCAABsLRwACQEEALQCgiYCAAEUNACAAQd/yeUwNACAAQaCNBkoNACABQeDyeUgNACABQaGNBk4NAEH4kYCAACAAIAEgABCagICAAAsLWQACQEEALQCgiYCAAEUNACAAQd/yeUwNACAAQaCNBkoNACABQeDyeUgNACABQaCNBkoNACACQYB7SA0AIAJBgQVODQBB+JGAgAAgACABIAIgABCbgICAAAsLMgACQEEALQCgiYCAAEUNAEEAQgA3A4CSgIAAQQBCADcD+JGAgABBAEEANgKIkoCAAAsLMAEBfwJAQQAtAKCJgIAARQ0AQfiRgIAAQaiJgIAAQQAoApiSgIAAIAAQnICAgAALCxcAQQAoAoiSgIAAQX9BAC0AoImAgAAbC10BAX9BfyEBAkBBAC0AoImAgABFDQAgAEEASA0AIABBA04NAEGoiYCAAEH4kYCAAEEAKAKYkoCAACAAQZySgIAAQaCShIAAIAAQnYCAgABBACgCoJKEgAAhAQsgAQuYAQEBf0F/IQICQEEALQCgiYCAAEUNACAAQQFIDQBBACgCoJKEgAAgAEgNACABQQBIDQAgAUEETg0AIABBf2ohAAJAAkACQAJAIAEOAwABAgMLIABBBHRBnJKAgABqKAIADwsgAEEEdEGgkoCAAGooAgAPCyAAQQR0QaSSgIAAaigCAA8LIABBBHRBqJKAgABqKAIAIQILIAILLAEBfkEAKQOokoSAACIAQv////8HIABC/////wdTG6dBf0EALQCgiYCAABsLFwBBACgCsJKEgABBf0EALQCgiYCAABsLFwBBACgCpJKEgABBf0EALQCgiYCAABsLzgsEAn8CfAN+A38jgICAgABBwARrIgIkgICAgABBACEDIAJBuARqQQA2AgAgAkGwBGpCgICAgICAgIjAADcDACACQagEakKAgICAgICAhMAANwMAIAJBmARqQQA2AgAgAkGQBGpCgICAgICAgIjAADcDACACQYgEakKAgICAgICAhMAANwMAIAJB+ANqQQA2AgAgAkHwA2pCgICAgICAgIjAADcDACACQegDakKAgICAgICAhMAANwMAIAJB2ANqQQA2AgAgAkHQA2pCgICAgICAgIjAADcDACACQcgDakKAgICAgICAhMAANwMAIAJBuANqQQA2AgAgAkGwA2pCgICAgICAgIjAADcDACACQagDakKAgICAgICAhMAANwMAIAJBmANqQQA2AgAgAkGQA2pCgICAgICAgIjAADcDACACQYgDakKAgICAgICAhMAANwMAIAJB+AJqQQA2AgAgAkHwAmpCgICAgICAgIjAADcDACACQegCakKAgICAgICAhMAANwMAIAJB2AJqQQA2AgAgAkHQAmpCgICAgICAgIjAADcDACACQcgCakKAgICAgICAhMAANwMAIAJBuAJqQQA2AgAgAkGwAmpCgICAgICAgIjAADcDACACQagCakKAgICAgICAhMAANwMAIAJBmAJqQQA2AgAgAkGQAmpCgICAgICAgIjAADcDACACQYgCakKAgICAgICAhMAANwMAIAJB+AFqQQA2AgAgAkHwAWpCgICAgICAgIjAADcDACACQegBakKAgICAgICAhMAANwMAIAJB2AFqQQA2AgAgAkHQAWpCgICAgICAgIjAADcDACACQcgBakKAgICAgICAhMAANwMAIAJBuAFqQQA2AgAgAkGwAWpCgICAgICAgIjAADcDACACQagBakKAgICAgICAhMAANwMAIAJBmAFqQQA2AgAgAkGQAWpCgICAgICAgIjAADcDACACQYgBakKAgICAgICAhMAANwMAIAJB+ABqQQA2AgAgAkHwAGpCgICAgICAgIjAADcDACACQegAakKAgICAgICAhMAANwMAIAJB2ABqQQA2AgAgAkHQAGpCgICAgICAgIjAADcDACACQcgAakKAgICAgICAhMAANwMAIAJBOGpBADYCACACQTBqQoCAgICAgICIwAA3AwAgAkEoakKAgICAgICAhMAANwMAIAJBBjYCoAQgAkEGNgKABCACQQY2AuADIAJBBjYCwAMgAkEGNgKgAyACQQY2AoADIAJBBjYC4AIgAkEGNgLAAiACQQY2AqAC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";
+const IT = { ready: false, e: null, w: 0, h: 0, counts: [0, 0, 0] };
+window.IT = IT;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const levelIn = document.getElementById("level");
+const COLORS = ["#9aa6bd", "#7cc4ff", "#ffb36b"];
+let dirty = true;
+
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function num(n) { return Number(n).toLocaleString(lang); }
+function pad5(n) { return String(n).padStart(5, "0"); }
+function valueHtml(k, which, agreed) {
+  const e = IT.e;
+  const dec = pad5(e.pp_chunk(k, which, 1)) + pad5(e.pp_chunk(k, which, 2)) + pad5(e.pp_chunk(k, which, 3));
+  const n = Math.max(0, agreed - 1);
+  return "<b>" + e.pp_chunk(k, which, 0) + (n ? "." + dec.slice(0, n) : "") + "</b>" + (n ? "" : ".") + dec.slice(n);
+}
+function valueText(k, which) {
+  const e = IT.e;
+  return e.pp_chunk(k, which, 0) + "." + pad5(e.pp_chunk(k, which, 1)) + pad5(e.pp_chunk(k, which, 2)) + pad5(e.pp_chunk(k, which, 3));
+}
+
+function resize() {
+  const w = Math.max(200, Math.floor(document.getElementById("stage").clientWidth));
+  const h = Math.floor(Math.min(w, Math.max(260, innerHeight * 0.58)));
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  IT.w = w; IT.h = h;
+  if (IT.ready) { IT.e.pp_set_size(w, h); dirty = true; }
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+  if (!dirty || !IT.ready) return;
+  dirty = false; countFrame();
+  const e = IT.e;
+  ctx.clearRect(0, 0, IT.w, IT.h);
+  let note = "";
+  for (const shape of [0, 2, 1]) {
+    const n = e.pp_trace(shape);
+    IT.counts[shape] = n;
+    ctx.strokeStyle = COLORS[shape]; ctx.lineWidth = shape === 0 ? 1.2 : 1.8;
+    ctx.beginPath();
+    for (let i = 1; i <= n; i++) { ctx.moveTo(e.pp_seg(i, 0), e.pp_seg(i, 1)); ctx.lineTo(e.pp_seg(i, 2), e.pp_seg(i, 3)); }
+    ctx.stroke();
+    if (shape === 1) {
+      const s = e.pp_stride();
+      note = s > 1 ? fmt(t("stride"), { s: num(s), e: (Math.max(1, e.pp_error_mpx()) / 1000).toLocaleString(lang, { maximumFractionDigits: 3 }) }) : t("allDrawn");
+    }
+  }
+  const z = e.pp_zoom_step();
+  const factor = Math.pow(2, z / 16);
+  document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: factor < 1e6 ? num(Math.round(factor)) : factor.toExponential(1) });
+  if (z >= 640) note += " " + t("limit");
+  document.getElementById("drawnote").textContent = note;
+}
+
+function refreshText() {
+  if (!IT.ready) return;
+  const e = IT.e, k = e.pp_level(), d = e.pp_agreed(k);
+  levelIn.value = k;
+  document.getElementById("sides").textContent = fmt(t("sides"), { n: num(e.pp_sides(k)) });
+  document.getElementById("vin").innerHTML = valueHtml(k, 0, d);
+  document.getElementById("vout").innerHTML = valueHtml(k, 1, d);
+  document.getElementById("agreed").textContent = fmt(t("agreed"), { d });
+  document.querySelectorAll("#rows tr").forEach((tr, i) => tr.classList.toggle("cur", i === k));
+}
+function buildTable() {
+  const e = IT.e, body = document.getElementById("rows");
+  body.innerHTML = "";
+  for (let k = 0; k < e.pp_levels(); k++) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = "<td>" + num(e.pp_sides(k)) + "</td><td class=mono>" + valueText(k, 0) + "</td><td class=mono>" + valueText(k, 1) + "</td><td>" + e.pp_agreed(k) + "</td>";
+    tr.addEventListener("click", () => setLevel(k));
+    body.appendChild(tr);
+  }
+}
+function setLevel(k) {
+  const e = IT.e;
+  k = Math.max(0, Math.min(e.pp_levels() - 1, k));
+  if (k === e.pp_level()) return;
+  e.pp_set_level(k); event("level", { k }); blip(330 + 25 * k);
+  refreshText(); dirty = true;
+}
+PAGE.onLang = () => { if (IT.ready) { buildTable(); refreshText(); dirty = true; } };
+
+// ---- Touch: drag pans, pinch zooms about the fingers, double-tap resets ----
+const pointers = new Map();
+let pinch = null, panRest = [0, 0], zoomRest = 0, lastTap = { t: 0, x: 0, y: 0 }, moved = 0;
+function local(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function pan(dx, dy) {
+  panRest[0] += dx; panRest[1] += dy;
+  const ix = Math.trunc(panRest[0]), iy = Math.trunc(panRest[1]);
+  if (ix || iy) { IT.e.pp_pan(ix, iy); panRest[0] -= ix; panRest[1] -= iy; dirty = true; }
+}
+function zoom(px, py, d16) {
+  zoomRest += d16;
+  const i = Math.trunc(zoomRest);
+  if (i) { IT.e.pp_zoom(Math.round(px), Math.round(py), i); zoomRest -= i; dirty = true; }
+}
+function pinchState() {
+  const [a, b] = [...pointers.values()];
+  return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+}
+cv.addEventListener("pointerdown", (ev) => {
+  if (!IT.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic or already gone */ }
+  pointers.set(ev.pointerId, local(ev));
+  moved = 0;
+  if (pointers.size === 2) pinch = pinchState();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size === 1) { moved += Math.abs(p[0] - old[0]) + Math.abs(p[1] - old[1]); pan(p[0] - old[0], p[1] - old[1]); }
+  else if (pointers.size === 2 && pinch) {
+    const now = pinchState();
+    pan(now.m[0] - pinch.m[0], now.m[1] - pinch.m[1]);
+    zoom(now.m[0], now.m[1], 16 * Math.log2(now.d / pinch.d));
+    pinch = now; moved += 99;
+  }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom_step: IT.e.pp_zoom_step() }); pinch = null; }
+  if (pointers.size === 0 && moved < 10 && ev.type === "pointerup") {
+    const now = performance.now();
+    if (now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 30) {
+      IT.e.pp_reset(); dirty = true; event("double_tap_reset"); blip(392); lastTap.t = 0;
+    } else lastTap = { t: now, x: p[0], y: p[1] };
+  }
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("gesturestart", (ev) => ev.preventDefault());   // iOS Safari page zoom
+cv.addEventListener("wheel", (ev) => {
+  if (!IT.ready) return;
+  ev.preventDefault();
+  const [x, y] = local(ev);
+  zoom(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
+}, { passive: false });
+cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+
+document.getElementById("minus").addEventListener("click", () => setLevel(IT.e.pp_level() - 1));
+document.getElementById("plus").addEventListener("click", () => setLevel(IT.e.pp_level() + 1));
+levelIn.addEventListener("input", () => setLevel(Number(levelIn.value)));
+document.getElementById("edge").addEventListener("click", () => { IT.e.pp_zoom_edge(); dirty = true; event("zoom_edge", { zoom_step: IT.e.pp_zoom_step() }); blip(587); });
+document.getElementById("whole").addEventListener("click", () => { IT.e.pp_reset(); dirty = true; event("reset"); blip(392); });
+window.addEventListener("keydown", (ev) => {
+  if (!IT.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT") return;
+  const k = ev.key, c = ev.code;
+  if (k === "+" || k === "=" || c === "NumpadAdd") zoom(IT.w / 2, IT.h / 2, 8);
+  else if (k === "-" || c === "NumpadSubtract") zoom(IT.w / 2, IT.h / 2, -8);
+  else if (k === "ArrowRight" || c === "ArrowRight") setLevel(IT.e.pp_level() + 1);
+  else if (k === "ArrowLeft" || c === "ArrowLeft") setLevel(IT.e.pp_level() - 1);
+  else if (k === "0" || c === "Digit0" || c === "Numpad0") { IT.e.pp_reset(); dirty = true; }
+});
+window.addEventListener("resize", resize);
+
+// ---- Start: instantiate from bytes, so any MIME label works ----
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    IT.e = instance.exports;
+    IT.e.it_init();
+    IT.ready = true;
+    resize();
+    buildTable(); refreshText();
+    event("ready", { abi: IT.e.it_abi_version(), version: IT.e.it_version_major() + "." + IT.e.it_version_minor() });
+  } catch (err) {
+    recordError(err && err.stack || err, "pi/index.html", 0);
+    document.getElementById("drawnote").textContent = t("loadError") + " " + err;
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

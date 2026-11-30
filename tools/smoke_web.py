@@ -268,7 +268,7 @@ def lissajous(page, tag, phone, browser_name, w):
     s4 = page.evaluate(shape)
     check(s0["line"] < 0.02 and s9["circ"] < 0.02 and s4["line"] > 0.3 and s4["circ"] > 0.1,
           tag + ": 1:1 phase 0 line, 90 circle, 45 ellipse " + json.dumps([s0, s9, s4]))
-    check(page.locator("#phaseval").inner_text() == "45°", tag + ": phase readout")
+    check(page.locator("#phaseval").input_value() == "45", tag + ": phase box follows the slider")
     # detune: open, never back at the start, fills more of the box
     def coverage():
         return page.evaluate("""() => { const B = LI.e.li_box() / 16, cx = LI.w / 2, cy = LI.h / 2, cells = new Set();
@@ -288,7 +288,9 @@ def lissajous(page, tag, phone, browser_name, w):
     page.wait_for_timeout(1200)
     tz = page.evaluate("LI.toneHz")
     check(page.evaluate("!!LI.tones") and abs(tz[0] - 223.3) < 0.01, tag + ": detuned tone 223.3 Hz against 330 Hz " + json.dumps(tz))
+    typed_input(page, tag)
     set_range("#detune", 0)
+    set_range("#phase", 90)
     data = report(page, tag, via_key=not phone)
     st = data["settings"]
     check(st.get("ratio") == "2:3" and st.get("phase") == 90 and st.get("detune_milli") == 0 and st.get("playing") is True,
@@ -296,6 +298,69 @@ def lissajous(page, tag, phone, browser_name, w):
 
 
 LI_RET = "LI.e.li_returns(LI.tq)"
+
+
+def typed_input(page, tag):
+    """v0.3.1: Phase and Detune typed into number boxes, applied on Enter or blur, clamped."""
+    e = "LI.e."
+    db, pb = page.locator("#detuneval"), page.locator("#phaseval")
+    check(db.get_attribute("inputmode") == "decimal" and pb.get_attribute("inputmode") == "numeric"
+          and page.locator("#detunesign").count() == 1, tag + ": number boxes use the decimal / numeric keypad, sign button beside detune")
+    check(page.evaluate("parseFloat(getComputedStyle(document.getElementById('detuneval')).fontSize)") >= 16,
+          tag + ": 16 px text in the boxes (no iOS zoom on focus)")
+    check(page.locator("#detune").get_attribute("step") == "1", tag + ": detune slider steps by 0.001")
+
+    def typed(box, text, how="enter"):
+        box.fill(text)
+        if how == "enter":
+            box.press("Enter")
+        else:
+            box.evaluate("(b) => b.blur()")
+        page.wait_for_timeout(30)
+
+    typed(db, "+0.015")
+    check(page.evaluate(e + "li_detune()") == 15 and db.input_value() == "+0.015" and page.locator("#detune").input_value() == "15"
+          and "2.015 : 3" in page.locator("#ratiotag").inner_text() and "Open" in page.locator("#loops").inner_text(),
+          tag + ": typed +0.015 sticks (slider snaps to 15, ratio 2.015 : 3, open)")
+    page.locator("#detuneval").scroll_into_view_if_needed()
+    page.screenshot(path=os.path.join(SHOTS, "lis-typed-" + tag.split()[0] + "-" + str(page.viewport_size["width"]) + ".png"), full_page=False)
+    page.wait_for_timeout(400)
+    check(page.evaluate(e + "li_detune()") == 15 and db.input_value() == "+0.015", tag + ": +0.015 still there a moment later")
+    check(page.evaluate("document.activeElement.id") != "detuneval", tag + ": Enter closes the box (keyboard goes away)")
+    typed(db, "0.5", how="blur")
+    check(page.evaluate(e + "li_detune()") == 100 and db.input_value() == "+0.100", tag + ": 0.5 clamped to +0.100 (applied on blur)")
+    typed(db, "-7")
+    check(page.evaluate(e + "li_detune()") == -100 and db.input_value() == "-0.100", tag + ": -7 clamped to -0.100")
+    typed(db, "abc")
+    check(page.evaluate(e + "li_detune()") == -100 and db.input_value() == "-0.100", tag + ": garbled input keeps -0.100 and shows it")
+    typed(db, "0,0154")
+    check(page.evaluate(e + "li_detune()") == 15 and db.input_value() == "+0.015", tag + ": 0,0154 (comma) rounds to +0.015")
+    page.locator("#detunesign").click()
+    check(page.evaluate(e + "li_detune()") == -15 and db.input_value() == "-0.015" and page.locator("#detune").input_value() == "-15",
+          tag + ": sign button makes it -0.015")
+    page.locator("#detunesign").click()
+    check(page.evaluate(e + "li_detune()") == 15, tag + ": sign button back to +0.015")
+    typed(db, "\u22120.02")
+    check(page.evaluate(e + "li_detune()") == -20 and db.input_value() == "-0.020", tag + ": typographic minus accepted (-0.020)")
+    typed(db, "0")
+    check(page.evaluate(e + "li_detune()") == 0 and db.input_value() == "0.000" and "Open" not in page.locator("#loops").inner_text(),
+          tag + ": 0 is in tune again")
+    typed(pb, "270")
+    check(page.evaluate(e + "li_phase()") == 270 and page.locator("#phase").input_value() == "270", tag + ": typed phase 270, slider snaps")
+    typed(pb, "400")
+    check(page.evaluate(e + "li_phase()") == 360 and pb.input_value() == "360", tag + ": 400 clamped to 360")
+    typed(pb, "-5", how="blur")
+    check(page.evaluate(e + "li_phase()") == 0 and pb.input_value() == "0", tag + ": -5 clamped to 0 (on blur)")
+    typed(pb, "45.6")
+    check(page.evaluate(e + "li_phase()") == 46 and pb.input_value() == "46", tag + ": 45.6 rounds to 46")
+    typed(pb, "xyz")
+    check(page.evaluate(e + "li_phase()") == 46 and pb.input_value() == "46", tag + ": garbled phase keeps 46")
+    r0 = page.evaluate(e + "li_ratio()")
+    pb.fill("")
+    pb.press_sequentially("5")
+    check(page.evaluate(e + "li_ratio()") == r0, tag + ": typing digits in a box does not switch the ratio")
+    pb.press("Escape")
+    check(page.evaluate(e + "li_phase()") == 46 and pb.input_value() == "46", tag + ": Escape leaves the phase as it was")
 
 
 def run(pw, browser_name, base):

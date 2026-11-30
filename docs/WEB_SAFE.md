@@ -1,7 +1,7 @@
 # Web-safe Ada subset: checklist for the core
 
 Template from `ada-bot-brain` (`PRACTICES.md`, "Web-safe Ada subset"), ticked for
-ada-iterative-topology at **v0.3**. The core is everything in `src/core/`. The native runner
+ada-iterative-topology at **v0.3.1**. The core is everything in `src/core/`. The native runner
 (`src/cli/`) and the tests are not bound by this list.
 
 - [x] No tasking

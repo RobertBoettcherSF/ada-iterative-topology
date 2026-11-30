@@ -142,7 +142,7 @@ begin
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
    Check (ABI_Version = 5 and then Version_Major = 0 and then Version_Minor = 3
-          and then Version_Patch = 0, "versions 0.3, ABI 5");
+          and then Version_Patch = 1, "versions 0.3.1, ABI 5");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -297,7 +297,7 @@ begin
             Name : constant String := Integer'Image (R.A) & " :" & Integer'Image (R.B);
          begin
             Check (Gcd (R.A, R.B) = 1, Name & ": coprime");
-            for Ph of Phase_List'[0, 45, 90, 180] loop
+            for Ph of Phase_List'[0, 45, 90, 180, 270, 360] loop
                Worst := Real'Max (Worst, Dist (Point_At (R, Ph, 0, 0), Point_At (R, Ph, 0, Loop_Q)));
                Worst := Real'Max (Worst, Dist (Point_At (R, Ph, 0, 123_456), Point_At (R, Ph, 0, 7 * Loop_Q + 123_456)));
             end loop;
@@ -344,7 +344,7 @@ begin
    LI_Set_Detune (25);
    Check (LI_Detune = 25 and then LI_Returns (2_500_000) = -1 and then LI_Tone_Mhz (0) = 222_750, "li detuned: open");
    LI_Set_Detune (101);
-   LI_Set_Phase (181);
+   LI_Set_Phase (361);
    LI_Set_Ratio (-1);
    Check (LI_Detune = 25 and then LI_Phase = 90 and then LI_Ratio = 2, "li setters reject out-of-range values");
    LI_Set_Detune (0);

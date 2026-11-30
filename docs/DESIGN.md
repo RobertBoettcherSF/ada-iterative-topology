@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.3
+# ada-iterative-topology — design 0.3.1
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -237,7 +237,7 @@ whole-number frequency ratio closes it, an irrational one never does (Wikipedia,
 [Lissajous curve](https://en.wikipedia.org/wiki/Lissajous_curve)). Paraphrased.
 
 **Kernel** (`Lissajous`, Pure, no heap). `Point_At` gives x = sin (a′t + δ), y = sin (b t) with
-a′ = a + detune/1000 (detune −100 … 100), δ in whole degrees 0 … 180 and t = 2π · Tq / 10⁶ (Tq:
+a′ = a + detune/1000 (detune −100 … 100), δ in whole degrees 0 … 360 (v0.3.1; 0 … 180 at v0.3) and t = 2π · Tq / 10⁶ (Tq:
 millionths of a turn, up to 2,000 turns); its postcondition keeps the pen in the box. Ratios: 1:1,
 1:2, 2:3, 3:4, 3:5, 5:4, all coprime (`Gcd`, whose postcondition says it divides both and nothing
 larger does). The curve repeats after 2π / gcd (a, b), so in tune the pen is back at the start
@@ -259,6 +259,16 @@ last turn is kept (the closed curve); detuned, up to 40 turns pile up and fill t
 under reduced motion (starts paused) it shows the whole curve: one turn, or 12 when detuned. Sound
 only after "Tap for sound": two sines of peak gain 0.004 each (0.008 together), 0.8 s fade-in,
 0.6 s glides.
+
+**v0.3.1** (Go "OK" 12:01): Phase and Detune can be typed. Each slider has a number box beside it,
+applied on Enter or when it loses focus; the slider snaps to the typed value. Detune takes any
+value to 3 decimals (e.g. +0.015; the slider already steps by 0.001), phase whole degrees 0 … 360
+(slider now 0 … 360). Out-of-range input is clamped to the nearest allowed value and shown (0.5 →
++0.100, 400° → 360°); a comma or a typographic minus is accepted; input with no number at all keeps
+the current value; Escape leaves it as it was. iPhone: the boxes ask for the decimal / numeric
+keypad (`inputmode`), and since the decimal keypad has no minus key, a ± button beside the detune
+box flips the sign; 16 px text so Safari does not zoom in on focus. Digits typed in a box do not
+trigger the 1–6 ratio keys. Nothing else changed.
 
 ## 11. Planned package specs (items 4–8)
 

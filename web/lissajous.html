@@ -21,6 +21,14 @@
 .slider { display: grid; grid-template-columns: minmax(84px, auto) 1fr minmax(64px, auto); gap: 8px; align-items: center; margin: 4px 0; }
 .slider .lbl { color: var(--dim); font-size: .9rem; }
 .slider .val { text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95rem; }
+.slider .box { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+/* 16 px text: iOS does not zoom the page when the box gets focus */
+.slider .num { width: 5.2em; min-height: 44px; padding: 4px 6px; box-sizing: border-box; text-align: right; font: 16px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--text, #e8eefc); background: #0b1020; border: 1px solid #3d4a63; border-radius: 8px; }
+.slider .num:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.slider .num.phase { width: 3.6em; }
+.slider .unit { color: var(--dim); }
+.slider .sign { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.05rem; }
 input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
 .playrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px; align-items: center; margin-top: 6px; }
 .playrow label { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--dim); font-size: .9rem; }
@@ -40,8 +48,8 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
     <div class="ratiotag" id="ratiotag"></div>
   </div>
   <div class="ratios" id="ratios" role="group" aria-label="ratio"></div>
-  <div class="slider"><span class="lbl" data-t="phase"></span><input id="phase" type="range" min="0" max="180" step="1" value="90" aria-label="phase"><span class="val" id="phaseval"></span></div>
-  <div class="slider"><span class="lbl" data-t="detune"></span><input id="detune" type="range" min="-100" max="100" step="1" value="0" aria-label="detune"><span class="val" id="detuneval"></span></div>
+  <div class="slider"><span class="lbl" data-t="phase"></span><input id="phase" type="range" min="0" max="360" step="1" value="90" aria-label="phase"><span class="box"><input id="phaseval" class="num phase" type="text" inputmode="numeric" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-label="phase in degrees, 0 to 360"><span class="unit">°</span></span></div>
+  <div class="slider"><span class="lbl" data-t="detune"></span><input id="detune" type="range" min="-100" max="100" step="1" value="0" aria-label="detune"><span class="box"><button id="detunesign" class="sign" type="button" aria-label="change sign">±</button><input id="detuneval" class="num" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" spellcheck="false" aria-label="detune, -0.100 to +0.100"></span></div>
   <div class="playrow">
     <button id="play"></button>
     <label><span data-t="speed"></span><input id="speed" type="range" min="1" max="10" step="1" value="3" aria-label="speed"></label>
@@ -159,8 +167,9 @@ function refreshText() {
   const e = LI.e, r = e.li_ratio(), a = e.li_part(r, 0), b = e.li_part(r, 1), d = e.li_detune();
   document.querySelectorAll("#ratios button").forEach((bt, i) => bt.setAttribute("aria-pressed", String(i === r)));
   phaseIn.value = e.li_phase(); detuneIn.value = d;
-  document.getElementById("phaseval").textContent = e.li_phase() + "°";
-  document.getElementById("detuneval").textContent = (d > 0 ? "+" : d < 0 ? "−" : "±") + num(Math.abs(d) / 1000, 3);
+  // the number boxes follow, except while someone is typing in them
+  if (document.activeElement !== phaseBox) phaseBox.value = String(e.li_phase());
+  if (document.activeElement !== detuneBox) detuneBox.value = detuneText(d);
   const ap = num(aPrime(), d ? 3 : 0);
   document.getElementById("ratiotag").textContent = ap + " : " + b;
   playBtn.textContent = LI.playing ? t("pause") : t("play");
@@ -268,6 +277,39 @@ function draw(now) {
   updateTones();
 }
 
+// Typed values (v0.3.1): applied on Enter or blur; out of range or garbled input is clamped to the
+// nearest allowed value (garbled with no number at all keeps the current value) and shown.
+const phaseBox = document.getElementById("phaseval"), detuneBox = document.getElementById("detuneval");
+function detuneText(d) { return (d > 0 ? "+" : d < 0 ? "-" : "") + (Math.abs(d) / 1000).toFixed(3); }
+function parseTyped(s) {
+  const m = String(s).replace(/[\u2212\u2013]/g, "-").replace(/,/g, ".").replace(/\s/g, "").match(/[-+]?(\d+\.?\d*|\.\d+)/);
+  return m ? Number(m[0]) : NaN;
+}
+function clampInt(v, lo, hi) { return Math.min(hi, Math.max(lo, Math.round(v))); }
+function applyPhase() {
+  const v = parseTyped(phaseBox.value), deg = Number.isFinite(v) ? clampInt(v, 0, 360) : LI.e.li_phase();
+  phaseBox.value = String(deg);
+  if (deg !== LI.e.li_phase()) { LI.e.li_set_phase(deg); event("phase", { deg, typed: true }); restart(); } else refreshText();
+}
+function applyDetune(flip) {
+  const v = parseTyped(detuneBox.value), cur = LI.e.li_detune();
+  let milli = Number.isFinite(v) ? clampInt(v * 1000, -100, 100) : cur;
+  if (flip) milli = -milli;
+  if (milli === 0) milli = 0;          // no "-0"
+  detuneBox.value = detuneText(milli);
+  if (milli !== cur) { LI.e.li_set_detune(milli); event("detune", { milli, typed: true }); restart(); } else refreshText();
+}
+for (const [box, apply] of [[phaseBox, applyPhase], [detuneBox, () => applyDetune(false)]]) {
+  box.addEventListener("change", () => { if (LI.ready) apply(); });
+  box.addEventListener("blur", () => { if (LI.ready) apply(); });
+  box.addEventListener("focus", () => box.select());
+  box.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); if (LI.ready) apply(); box.blur(); }
+    else if (ev.key === "Escape") { box.value = ""; box.blur(); }
+  });
+}
+// The iPhone decimal keypad has no minus key, so the sign has its own button.
+document.getElementById("detunesign").addEventListener("click", () => { if (LI.ready) applyDetune(true); });
 phaseIn.addEventListener("input", () => { LI.e.li_set_phase(Number(phaseIn.value)); event("phase", { deg: Number(phaseIn.value) }); restart(); });
 detuneIn.addEventListener("input", () => { LI.e.li_set_detune(Number(detuneIn.value)); event("detune", { milli: Number(detuneIn.value) }); restart(); });
 playBtn.addEventListener("click", () => setPlaying(!LI.playing));

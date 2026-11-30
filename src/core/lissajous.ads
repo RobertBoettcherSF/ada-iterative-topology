@@ -21,7 +21,7 @@ package Lissajous with Pure is
                   and then (for all D in Gcd'Result + 1 .. Integer'Min (A, B) =>
                               A mod D /= 0 or else B mod D /= 0);
 
-   subtype Phase_Degrees is Integer range 0 .. 180;
+   subtype Phase_Degrees is Integer range 0 .. 360;
    subtype Detune_Milli is Integer range -100 .. 100;     --  a' = a + detune / 1000
    Loop_Q    : constant := 1_000_000;                     --  Tq per base period 2 pi
    Max_Loops : constant := 2_000;

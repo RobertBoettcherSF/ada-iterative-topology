@@ -3,8 +3,9 @@
 The mathematical arc of the Manim video *The Point at Infinity*, built step by step: one small,
 touchable experiment per step, with the maths in **Plain Ada** compiled to WebAssembly.
 
-- Live: https://robertboettchersf.github.io/ada-iterative-topology/ (hub) ·
-  step 1: https://robertboettchersf.github.io/ada-iterative-topology/pi/ ·
+**Open it live:** https://robertboettchersf.github.io/ada-iterative-topology/
+
+- Steps: step 1: https://robertboettchersf.github.io/ada-iterative-topology/pi/ ·
   step 2: https://robertboettchersf.github.io/ada-iterative-topology/epicycles/ ·
   step 3: https://robertboettchersf.github.io/ada-iterative-topology/lissajous/ ·
   step 4: https://robertboettchersf.github.io/ada-iterative-topology/collatz/ ·
@@ -22,7 +23,7 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 
 ## Commands
 
-Robert's laptop (Linux Mint, GNAT 12.3 and gprbuild in `/usr/bin`), from a fresh clone:
+On Linux with GNAT 12.3 and gprbuild in `/usr/bin` (tested on Linux Mint), from a fresh clone:
 
 ```
 make test
@@ -64,7 +65,7 @@ stops because 3n + 1 would need more than 64 bits. `./bin/it collatz 27` does on
 Prints a text picture of the Mandelbrot set and, for some known points (0, −1, the rabbit, the
 mini-brot, 1, i, …), when they escape or which loop they settle into.
 
-Optional, bot side or wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
+Optional, wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
 (never downloaded by these scripts):
 
 ```
@@ -82,40 +83,7 @@ sizes (touch: drag, pinch, double tap) and at 1280 px.
 
 If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
 
-## Local zip
-
-`make zip` writes `zips/ada-iterative-topology-v0.5.1.zip`, which unpacks to
-`ada-iterative-topology-v0.5.1/`. Then, one command per step:
-
-```
-cd ada-iterative-topology-v0.5.1
-```
-
-```
-make test > results.txt 2>&1
-```
-
-```
-./bin/it pi >> results.txt
-```
-
-```
-./bin/it epicycles >> results.txt
-```
-
-```
-./bin/it lissajous >> results.txt
-```
-
-```
-./bin/it collatz >> results.txt
-```
-
-```
-./bin/it mandelbrot >> results.txt
-```
-
-Upload `results.txt`.
+A release zip can be built with `make zip`; see [docs/LOCAL-ZIP.md](docs/LOCAL-ZIP.md).
 
 ## Layout
 
@@ -125,11 +93,11 @@ src/core/   Plain Ada core, web-safe (no heap, tasking, exceptions or I/O)
             real_math.*             Newton square root, Floor, Sin/Cos (no Elementary_Functions)
             polygon_pi.*            Archimedes' doubling, half-angle geometry
             polygon_view.*          view, zoom, traced and clipped screen segments
-            pi_sound.*              notes for item 1
-            epicycles.*             curves, discrete Fourier transform, circle chains (item 2)
-            lissajous.*             ratios, gcd, pen position, returns, tones (item 3)
-            collatz.*               64-bit rule with overflow guard, paths, records (item 4)
-            mandelbrot.*            escape time, orbits, loops, notes, zoom steps (item 5)
+            pi_sound.*              notes for step 1
+            epicycles.*             curves, discrete Fourier transform, circle chains (step 2)
+            lissajous.*             ratios, gcd, pen position, returns, tones (step 3)
+            collatz.*               64-bit rule with overflow guard, paths, records (step 4)
+            mandelbrot.*            escape time, orbits, loops, notes, zoom steps (step 5)
             host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*, li_*, cz_*, md_*, jl_*)
 src/cli/    it_cli.adb, raw_report.*  native runner (Text_IO allowed)
 tests/      smoke.adb, tests.gpr, determinism.sh, wasm_raw.js, check_version.sh
@@ -142,5 +110,5 @@ docs/       DESIGN.md, WEB_SAFE.md, built pages (GitHub Pages from main /docs)
 
 The sequence of ideas follows the Manim video *The Point at Infinity*; no frames, narration or
 code from it are used. Background reading is cited from Wikipedia (see `docs/DESIGN.md`) and
-paraphrased. All code and text here were written by an AI coding bot (Grok Bot) for Robert
-Boettcher, step by step on his Go. MIT licence.
+paraphrased. All code and text here were written by an AI coding assistant (Grok Bot) for Robert
+Boettcher, step by step. MIT licence.

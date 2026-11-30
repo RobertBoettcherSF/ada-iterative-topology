@@ -137,7 +137,8 @@ def epicycles(page, tag, phone, browser_name, w):
         page.wait_for_function("AUDIO.test && AUDIO.ctx.state === 'running' && EP.tone", timeout=6000)
     except Exception:
         pass
-    check(page.evaluate("!!EP.tone && EP.toneHz >= 196 && EP.toneHz <= 588"), tag + ": tone follows the tip after Tap for sound (" + str(page.evaluate("EP.toneHz")) + " Hz)")
+    check(page.evaluate("EP.tone && EP.tone.o.type === 'sine' && EP.tone.peak <= 0.01"), tag + ": tone is a quiet sine (peak gain <= 0.01)")
+    check(page.evaluate("!!EP.tone && EP.toneHz >= 220 && EP.toneHz <= 330"), tag + ": tone follows the tip after Tap for sound (" + str(page.evaluate("EP.toneHz")) + " Hz)")
     page.evaluate("() => { const s = document.getElementById('speed'); s.value = '10'; s.dispatchEvent(new Event('input')); }")
     loops0 = page.evaluate("EP.loops")
     try:
@@ -151,6 +152,9 @@ def epicycles(page, tag, phone, browser_name, w):
       return { w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2 - EP.w / 2, cy: (y0 + y1) / 2 - EP.h / 2, n: EP.trace.length }; }""")
     check(box["n"] > 60 and box["w"] > 2.4 * box["h"] and abs(box["cx"]) <= 3 and abs(box["cy"]) <= 3,
           tag + ": the drawing is a centred infinity sign " + json.dumps(box))
+    ln = page.evaluate("EP.lines")
+    check(ln["arm"] >= (3 if phone else 2) and ln["circle"] >= (2 if phone else 1.4) and ln["dot"] >= (7.5 if phone else 5),
+          tag + ": thick arm, circles and pen dot " + json.dumps(ln))
     page.screenshot(path=os.path.join(SHOTS, f"epi-{browser_name}-{w}.png"), full_page=False)
     # error falls with k
     errs = []

@@ -1,4 +1,4 @@
-# ada-iterative-topology — design 0.2
+# ada-iterative-topology — design 0.2.1
 
 Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
@@ -211,7 +211,7 @@ The heart has only nine frequencies (−4 … 4), so ten circles draw it exactly
 **Interface** (ABI 4): `ep_curves`, `ep_set_curve`, `ep_curve`, `ep_circles`, `ep_set_k`, `ep_k`,
 `ep_set_size`, `ep_zoom`, `ep_zoom_step`, `ep_frame` (time in millionths of a loop), `ep_chain`
 (centres and radii in 1/16 px), `ep_target`, `ep_error` (mantissa, exponent), `ep_tip_ratio_milli`,
-`ep_tone_mhz` (196 → 588 Hz with the tip's distance from the centre).
+`ep_tone_mhz` (220 → 330 Hz with the tip's distance from the centre, since v0.2.1).
 
 **Page** `docs/epicycles/` (v0.1 look): canvas with the circle chain, the orange drawing of the last
 loop and the faint target; Infinity / Square / Heart / Star buttons; circles slider 1 … 401 with
@@ -222,6 +222,13 @@ v0.1.2 unlock): a soft sine follows the tip, a short click marks each closed loo
 401 circles: with Chromium's CPU slowed 6×, a frame of 401 circles costs 0.07 ms in Ada and the
 page held 44–58 fps, so the planned cap (~101) was not needed (`PHONE_MAX` in the page is the
 one-line switch if a real phone proves sluggish).
+
+**v0.2.1 (Go "OK" 11:07, 2026-11-30).** After Robert's iPhone test: the tone is much quieter
+(peak gain 0.008, was 0.035), a sine that fades in over 0.8 s and glides with a 0.6 s time
+constant over a narrow fifth (220 → 330 Hz, was 196 → 588 Hz); the loop click is a soft 35 ms sine
+tick (gain 0.01, was a square click at 0.04). Circles are drawn 1.4 px wide and brighter, the arm
+from the centre to the pen 2 px and near-white, both 1.5× on phones and never under 2 device
+pixels; circles down to ¼ px radius are shown; the pen has a bright dot (white core, orange ring).
 
 ## 11. Planned package specs (items 3–8)
 

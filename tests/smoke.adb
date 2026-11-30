@@ -139,7 +139,7 @@ begin
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
    Check (ABI_Version = 4 and then Version_Major = 0 and then Version_Minor = 2
-          and then Version_Patch = 0, "versions 0.2, ABI 4");
+          and then Version_Patch = 1, "versions 0.2.1, ABI 4");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -252,7 +252,7 @@ begin
                    and then Reach (C, 1) = C (1).Radius, Name & ": Partial (0), Reach");
          end;
       end loop;
-      Check (Tone_Millihertz (0) = 196_000 and then Tone_Millihertz (1000) = 588_000, "Tone_Millihertz");
+      Check (Tone_Millihertz (0) = 220_000 and then Tone_Millihertz (1000) = 330_000, "Tone_Millihertz (220 .. 330 Hz)");
    end;
 
    --  Host_API epicycles
@@ -266,7 +266,7 @@ begin
    Check (EP_Error (1, 1) = -1 or else EP_Error (1, 1) = 0, "ep error with 1 circle is large");
    EP_Set_K (10);
    Check (EP_K = 10 and then EP_Frame (250_000) = 10 and then EP_Tip_Ratio_Milli in 0 .. 1000
-          and then EP_Tone_Mhz in 196_000 .. 588_000, "ep_set_k, ep_frame, tip ratio, tone");
+          and then EP_Tone_Mhz in 220_000 .. 330_000, "ep_set_k, ep_frame, tip ratio, tone");
    EP_Set_K (0);
    Check (EP_K = 10 and then EP_Frame (1_000_000) = -1, "ep rejects k = 0 and t = 1");
    EP_Zoom (16);

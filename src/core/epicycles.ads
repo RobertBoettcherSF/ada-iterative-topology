@@ -64,9 +64,10 @@ package Epicycles with Pure is
    --  Sum of the first K radii: how far the tip can reach.
    function Reach (C : Circles; K : Chain_Length) return Nonneg;
 
-   --  Tone for the tip: 196 Hz at the centre to 588 Hz at full reach.
+   --  Tone for the tip (v0.2.1, a narrow sweep): 220 Hz (A3) at the centre
+   --  to 330 Hz (E4, a fifth up) at full reach.
    subtype Ratio_Milli is Integer range 0 .. 1000;
    function Tone_Millihertz (R : Ratio_Milli) return Positive
-     with Post => Tone_Millihertz'Result in 196_000 .. 588_000;
+     with Post => Tone_Millihertz'Result in 220_000 .. 330_000;
 
 end Epicycles;

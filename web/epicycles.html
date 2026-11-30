@@ -39,7 +39,7 @@ input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
   <p class="lead" data-t="lead"></p>
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="turning circles drawing a curve"></canvas>
-    <div class="legend"><span><i style="background:#7c8aa8"></i><span data-t="legendCircles"></span></span><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendTrace"></span></span><span style="color:#5d6b86"><i style="background:#3d4a63"></i><span data-t="legendTarget"></span></span></div>
+    <div class="legend"><span><i style="background:#afc3eb"></i><span data-t="legendCircles"></span></span><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendTrace"></span></span><span style="color:#5d6b86"><i style="background:#3d4a63"></i><span data-t="legendTarget"></span></span></div>
     <div class="zoomtag" id="zoomtag"></div>
     <div class="hint" data-t="hint"></div>
   </div>
@@ -220,6 +220,7 @@ function setCurve(c) {
 PAGE.onLang = () => { if (EP.ready) { applyCap(); refreshText(); } };
 
 // Sound: only after "Tap for sound" on this page (the iPhone-proven unlock).
+const TONE_PEAK = 0.008, TICK_PEAK = 0.01;   // v0.2.1: much quieter (were 0.035 and a 0.04 square click)
 function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
 function updateTone() {
   if (EP.playing && soundReady()) {
@@ -228,11 +229,13 @@ function updateTone() {
       playbackSession();
       const o = c.createOscillator(), g = c.createGain();
       o.type = "sine"; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.035, c.currentTime + 0.2);
+      // v0.2.1: quiet (peak gain 0.008, was 0.035), slow fade in, gentle sine
+      g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(TONE_PEAK, c.currentTime + 0.8);
       o.connect(g); g.connect(AUDIO.master); o.start();
-      EP.tone = { o, g }; AUDIO.last = "tone"; AUDIO.count++;
+      EP.tone = { o, g, peak: TONE_PEAK }; AUDIO.last = "tone"; AUDIO.count++;
     }
-    EP.tone.o.frequency.setTargetAtTime(f, c.currentTime, 0.05);
+    // smooth glide (time constant 0.6 s, was 0.05 s): no jumps, no siren
+    EP.tone.o.frequency.setTargetAtTime(f, c.currentTime, 0.6);
     EP.toneHz = f;
   } else stopTone();
 }
@@ -242,9 +245,9 @@ function stopTone() {
   EP.tone = null;
   const t0 = AUDIO.ctx.currentTime;
   tn.g.gain.cancelScheduledValues(t0); tn.g.gain.setValueAtTime(Math.max(0.0001, tn.g.gain.value), t0);
-  tn.g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); tn.o.stop(t0 + 0.2);
+  tn.g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4); tn.o.stop(t0 + 0.45);
 }
-function loopClick() { if (soundReady()) { EP.clicks = (EP.clicks || 0) + 1; withAudio("click", (c, t0) => tone(c, t0, 1500, 0.04, "square", 0.04)); } }
+function loopClick() { if (soundReady()) { EP.clicks = (EP.clicks || 0) + 1; withAudio("click", (c, t0) => tone(c, t0, 1800, 0.035, "sine", TICK_PEAK)); } }
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopTone(); });
 
 function setPlaying(p) {
@@ -280,17 +283,20 @@ function draw(now) {
   ctx.strokeStyle = "#3d4a63"; ctx.lineWidth = 1.5; ctx.beginPath();
   for (let i = 0; i <= 401; i++) { const j = i % 401, x = e.ep_target(j, 0) / 16, y = e.ep_target(j, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
   ctx.stroke();
-  // circles (those under a third of a pixel are invisible and skipped) and arms
-  ctx.strokeStyle = "rgba(124,138,168,0.55)"; ctx.lineWidth = 1; ctx.beginPath();
+  // circles (those under a quarter pixel are invisible and skipped) and the arm,
+  // thicker and brighter (v0.2.1), scaled up on phones, at least 2 device pixels
+  const dpr = devicePixelRatio || 1, ls = isPhone() ? 1.5 : 1;
+  const lw = (css) => Math.max(css * ls, 2 / dpr);
+  ctx.strokeStyle = "rgba(175,195,235,0.8)"; ctx.lineWidth = lw(1.4); ctx.beginPath();
   let drawn = 0;
   for (let i = 1; i <= n; i++) {
     const r = e.ep_chain(i, 2) / 16;
-    if (r < 0.33) continue;
+    if (r < 0.25) continue;
     const cx = e.ep_chain(i - 1, 0) / 16, cy = e.ep_chain(i - 1, 1) / 16;
     ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, 2 * Math.PI); drawn++;
   }
   ctx.stroke();
-  ctx.strokeStyle = "rgba(200,210,230,0.7)"; ctx.beginPath();
+  ctx.strokeStyle = "rgba(240,246,255,0.95)"; ctx.lineWidth = lw(2); ctx.lineJoin = "round"; ctx.beginPath();
   for (let i = 0; i <= n; i++) { const x = e.ep_chain(i, 0) / 16, y = e.ep_chain(i, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
   ctx.stroke();
   // the drawing
@@ -298,7 +304,10 @@ function draw(now) {
   EP.trace.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
   ctx.stroke();
   const tx = e.ep_chain(n, 0) / 16, ty = e.ep_chain(n, 1) / 16;
-  ctx.fillStyle = "#ffb36b"; ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, 2 * Math.PI); ctx.fill();
+  // bright pen dot (v0.2.1): white core, orange ring
+  ctx.fillStyle = "#fffbe8"; ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = lw(2);
+  ctx.beginPath(); ctx.arc(tx, ty, 5 * ls, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  EP.lines = { circle: lw(1.4), arm: lw(2), dot: 5 * ls };
   EP.drawnCircles = drawn;
   const z = e.ep_zoom_step();
   document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: Math.pow(2, z / 16).toLocaleString(lang, { maximumFractionDigits: 1 }) });

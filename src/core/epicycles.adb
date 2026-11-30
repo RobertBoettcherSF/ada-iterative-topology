@@ -180,6 +180,6 @@ package body Epicycles is
       return R;
    end Reach;
 
-   function Tone_Millihertz (R : Ratio_Milli) return Positive is (196_000 + 392 * R);
+   function Tone_Millihertz (R : Ratio_Milli) return Positive is (220_000 + 110 * R);
 
 end Epicycles;

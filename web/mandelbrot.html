@@ -86,7 +86,7 @@ const PAGE = { id: "mandelbrot", path: "mandelbrot/", strings: {
     outside: "c = {c}: outside. Its orbit leaves |z| ≤ 2 after {n} steps and flies away.",
     deepest: "Deepest zoom: here a pixel is {p} wide, a few units in the last place of a 64-bit number, so the picture would turn blocky beyond this.",
     rendering: "rendering…", juliaOf: "Julia set of c = {c}",
-    howTo: "Drag to move, pinch or scroll to zoom, double-tap to zoom in at a spot. A single tap shows the orbit of that point.",
+    howTo: "Drag to move, pinch or scroll to zoom, double-tap to zoom in at a spot. A single tap shows the orbit of that point. With a mouse, hold the right button to drag.",
     foldTitle: "How it works: formulas and engineering", home: "All steps",
     loadError: "The Ada core did not load:",
     foldBody: "<p>For each pixel the Ada core takes c = x + iy and repeats <code>z → z² + c</code> from z = 0 in 64-bit floating point (only + − × ÷, so the browser and the native program give the same numbers; a test compares them). The colour is the escape time, the first n with |z| > 2 (after that z must fly away). Points still near 0 after the limit are drawn black; the limit rises from 200 as you zoom. The big cardioid and the disc at −1 are recognised by formula and skipped.</p><p>The picture is drawn in four passes, every 8th pixel, then 4th, 2nd and all, a few rows per frame, so the page stays smooth. While you drag or pinch, the last picture is moved and stretched; the new one follows when you stop.</p><p>Inside points have orbits that settle into a loop; Ada finds the loop after 5,000 steps (period up to 64). A Julia set fixes c and colours each starting point z₀ instead. After “Tap for sound” the orbit plays as quiet notes: the pitch follows the real part of z, so an inside orbit ends in a repeating figure and an outside one drifts off.</p>",
@@ -104,7 +104,7 @@ const PAGE = { id: "mandelbrot", path: "mandelbrot/", strings: {
     outside: "c = {c}: außen. Sein Orbit verlässt |z| ≤ 2 nach {n} Schritten und fliegt davon.",
     deepest: "Tiefster Zoom: Hier ist ein Pixel {p} breit, nur wenige Einheiten der letzten Stelle einer 64-Bit-Zahl; darüber hinaus würde das Bild klotzig.",
     rendering: "rechnet…", juliaOf: "Julia-Menge von c = {c}",
-    howTo: "Ziehen verschiebt, Zwei-Finger-Zoom oder Mausrad zoomt, Doppeltippen zoomt an einer Stelle hinein. Ein einfaches Tippen zeigt den Orbit dieses Punktes.",
+    howTo: "Ziehen verschiebt, Zwei-Finger-Zoom oder Mausrad zoomt, Doppeltippen zoomt an einer Stelle hinein. Ein einfaches Tippen zeigt den Orbit dieses Punktes. Mit der Maus: rechte Taste halten und ziehen.",
     foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
     loadError: "Der Ada-Kern wurde nicht geladen:",
     foldBody: "<p>Für jedes Pixel nimmt der Ada-Kern c = x + iy und wiederholt <code>z → z² + c</code> ab z = 0 in 64-Bit-Gleitkomma (nur + − × ÷, daher liefern Browser und natives Programm dieselben Zahlen; ein Test vergleicht sie). Die Farbe ist die Fluchtzeit, das erste n mit |z| > 2 (danach muss z davonfliegen). Punkte, die nach der Grenze noch nahe 0 sind, werden schwarz; die Grenze steigt beim Zoomen ab 200. Die große Kardioide und die Scheibe bei −1 erkennt eine Formel, sie werden übersprungen.</p><p>Das Bild entsteht in vier Durchgängen, jedes 8., dann 4., 2. und jedes Pixel, einige Zeilen pro Bild, damit die Seite flüssig bleibt. Beim Ziehen oder Zoomen wird das letzte Bild verschoben und gestreckt; das neue folgt, wenn du anhältst.</p><p>Innere Punkte haben Orbits, die in eine Schleife laufen; Ada findet sie nach 5.000 Schritten (Periode bis 64). Eine Julia-Menge hält c fest und färbt stattdessen jeden Startpunkt z₀. Nach „Für Ton tippen“ spielt der Orbit leise Töne: Die Tonhöhe folgt dem Realteil von z, ein innerer Orbit endet in einer wiederkehrenden Figur, ein äußerer driftet davon.</p>",
@@ -122,7 +122,7 @@ const PAGE = { id: "mandelbrot", path: "mandelbrot/", strings: {
     outside: "c = {c}: fuera. Su órbita sale de |z| ≤ 2 tras {n} pasos y se escapa.",
     deepest: "Zoom máximo: aquí un píxel mide {p}, unas pocas unidades de la última cifra de un número de 64 bits; más allá la imagen se vería en bloques.",
     rendering: "calculando…", juliaOf: "Conjunto de Julia de c = {c}",
-    howTo: "Arrastra para mover, pellizca o usa la rueda para hacer zoom, doble toque para acercar en un punto. Un toque muestra la órbita de ese punto.",
+    howTo: "Arrastra para mover, pellizca o usa la rueda para hacer zoom, doble toque para acercar en un punto. Un toque muestra la órbita de ese punto. Con ratón, mantén el botón derecho para arrastrar.",
     foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
     loadError: "El núcleo Ada no se cargó:",
     foldBody: "<p>Para cada píxel, el núcleo Ada toma c = x + iy y repite <code>z → z² + c</code> desde z = 0 en coma flotante de 64 bits (solo + − × ÷, así que el navegador y el programa nativo dan los mismos números; una prueba los compara). El color es el tiempo de escape, el primer n con |z| > 2 (después z tiene que escaparse). Los puntos que siguen cerca de 0 al llegar al límite se pintan de negro; el límite sube desde 200 al hacer zoom. La gran cardioide y el disco en −1 se reconocen con una fórmula y se saltan.</p><p>La imagen se dibuja en cuatro pasadas, cada 8.º píxel, luego cada 4.º, 2.º y todos, unas filas por fotograma, para que la página siga fluida. Mientras arrastras o pellizcas, la última imagen se mueve y se estira; la nueva llega al parar.</p><p>Los puntos interiores tienen órbitas que acaban en un bucle; Ada lo encuentra tras 5.000 pasos (período hasta 64). Un conjunto de Julia fija c y colorea cada punto de partida z₀. Tras «Toca para sonido» la órbita suena con notas suaves: la altura sigue la parte real de z, así que una órbita interior termina en una figura que se repite y una exterior se va a la deriva.</p>",
@@ -140,7 +140,7 @@ const PAGE = { id: "mandelbrot", path: "mandelbrot/", strings: {
     outside: "c = {c} : à l’extérieur. Son orbite quitte |z| ≤ 2 après {n} pas et s’envole.",
     deepest: "Zoom maximal : ici un pixel mesure {p}, quelques unités du dernier chiffre d’un nombre sur 64 bits ; au-delà, l’image deviendrait pixelisée.",
     rendering: "calcul…", juliaOf: "Ensemble de Julia de c = {c}",
-    howTo: "Glissez pour déplacer, pincez ou utilisez la molette pour zoomer, double touche pour zoomer sur un endroit. Une touche montre l’orbite de ce point.",
+    howTo: "Glissez pour déplacer, pincez ou utilisez la molette pour zoomer, double touche pour zoomer sur un endroit. Une touche montre l’orbite de ce point. À la souris, maintenez le bouton droit pour déplacer.",
     foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
     loadError: "Le cœur Ada ne s’est pas chargé :",
     foldBody: "<p>Pour chaque pixel, le cœur Ada prend c = x + iy et répète <code>z → z² + c</code> à partir de z = 0 en virgule flottante 64 bits (seulement + − × ÷, si bien que le navigateur et le programme natif donnent les mêmes nombres ; un test les compare). La couleur est le temps de fuite, le premier n avec |z| > 2 (ensuite z doit s’envoler). Les points encore près de 0 à la limite sont noirs ; la limite monte à partir de 200 quand on zoome. La grande cardioïde et le disque en −1 sont reconnus par une formule et sautés.</p><p>L’image se dessine en quatre passes, un pixel sur 8, puis sur 4, sur 2 et tous, quelques lignes par image, pour rester fluide. Pendant que vous glissez ou pincez, la dernière image est déplacée et étirée ; la nouvelle suit quand vous vous arrêtez.</p><p>Les points intérieurs ont des orbites qui finissent dans une boucle ; Ada la trouve après 5 000 pas (période jusqu’à 64). Un ensemble de Julia fixe c et colore plutôt chaque point de départ z₀. Après « Touchez pour le son », l’orbite joue des notes douces : la hauteur suit la partie réelle de z, une orbite intérieure finit en figure répétée et une orbite extérieure dérive.</p>",
@@ -393,6 +393,8 @@ function setJulia(on) {
 // Pointer input: drag pans, two fingers pinch, a tap picks, a double tap zooms in.
 const pointers = new Map();
 let pinch = null, moved = 0, downT = 0, lastTap = { t: 0, x: 0, y: 0 }, zoomRest = 0;
+// v0.5.1: holding the right or middle mouse button only drags the view (never picks).
+let dragOnly = false;
 function local(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; }
 function zoomBy(x, y, steps) {
   zoomRest += steps;
@@ -407,7 +409,8 @@ cv.addEventListener("pointerdown", (ev) => {
   if (!MB.ready) return;
   try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
   pointers.set(ev.pointerId, local(ev));
-  if (pointers.size === 1) { moved = 0; downT = performance.now(); }
+  if (pointers.size === 1) { moved = 0; downT = performance.now(); dragOnly = ev.pointerType === "mouse" && (ev.button === 1 || ev.button === 2); }
+  if (dragOnly) ev.preventDefault();             // no middle-button autoscroll
   if (pointers.size === 2) pinch = pinchState();
 });
 cv.addEventListener("pointermove", (ev) => {
@@ -417,7 +420,7 @@ cv.addEventListener("pointermove", (ev) => {
   if (pointers.size === 1) {
     const dx = p[0] - old[0], dy = p[1] - old[1];
     moved += Math.abs(dx) + Math.abs(dy);
-    if (moved > 8 * MB.rs) { MB.e.md_pan(Math.round(dx * 16), Math.round(dy * 16)); viewChanged(); }
+    if (moved > 8 * MB.rs || (dragOnly && (dx || dy))) { MB.e.md_pan(Math.round(dx * 16), Math.round(dy * 16)); viewChanged(); }
   } else if (pointers.size === 2 && pinch) {
     const now = pinchState();
     MB.e.md_pan(Math.round((now.m[0] - pinch.m[0]) * 16), Math.round((now.m[1] - pinch.m[1]) * 16));
@@ -431,6 +434,7 @@ function endPointer(ev) {
   const p = pointers.get(ev.pointerId);
   pointers.delete(ev.pointerId);
   if (pointers.size < 2) { if (pinch) event("pinch", { zoom: MB.e.md_zoom() }); pinch = null; }
+  if (pointers.size === 0 && dragOnly) { if (moved > 0) event("mouse_drag", { button: "right/middle" }); dragOnly = false; return; }
   if (pointers.size === 0 && moved <= 8 * MB.rs && ev.type === "pointerup" && performance.now() - downT < 500) {
     const now = performance.now();
     if (now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 30 * MB.rs) {
@@ -443,6 +447,9 @@ cv.addEventListener("pointerup", endPointer);
 cv.addEventListener("pointercancel", endPointer);
 cv.addEventListener("gesturestart", (ev) => ev.preventDefault());
 cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+cv.addEventListener("contextmenu", (ev) => { ev.preventDefault(); MB.menus = (MB.menus || 0) + 1; });   // canvas only
+cv.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+cv.addEventListener("auxclick", (ev) => ev.preventDefault());
 cv.addEventListener("wheel", (ev) => {
   if (!MB.ready) return;
   ev.preventDefault();

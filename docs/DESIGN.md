@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.5
+# ada-iterative-topology — design 0.5.1
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -85,7 +85,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 2. Fourier epicycles — landed as v0.2, see section 10b.
 3. Lissajous curves — landed as v0.3, see section 10c.
 4. The Collatz loop — landed as v0.4, see section 10d.
-5. The Mandelbrot set — landed as v0.5, see section 10e.
+5. The Mandelbrot set — landed as v0.5 and v0.5.1, see section 10e.
 6. Riemann sphere: plane ↔ sphere, Mandelbrot per sphere vertex, drag to rotate, zoom-out animation. v0.6.
 7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
@@ -369,6 +369,13 @@ to three times (softer) and the note fades; outside points drift and stop.
 
 **Deviations from the plan.** The Julia view is fixed (no zoom of its own) and uses 300
 iterations; colours are by whole escape counts (no smooth colouring); zoom stops at 2⁴².
+
+**v0.5.1** (Go "OK" 19:18, 2026-11-30). With a mouse, holding the right or the middle button on the
+picture drags the view and never picks; the context menu is suppressed on the picture only (and
+the middle-button autoscroll there). A left click still picks a point and shows its orbit; touch,
+pinch, wheel and trackpad are unchanged. The how-to line mentions the right button. Web checks:
+right and middle drag pan without a pick, no context menu on the picture but still elsewhere,
+left click sets an orbit. No Ada change.
 
 ## 11. Planned package specs (items 6–8)
 

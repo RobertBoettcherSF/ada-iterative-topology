@@ -555,6 +555,41 @@ def mandelbrot(page, tag, phone, browser_name, w):
         page.mouse.wheel(0, -120)
         page.wait_for_timeout(100)
         check(page.evaluate(e + "md_zoom()") == z0 + 10, tag + ": the wheel zooms in")
+    if not phone:
+        # v0.5.1: right or middle button held on the picture drags; no context menu; left click still picks
+        bb = page.locator("#cv").bounding_box()
+        page.locator("#home").click()
+        done()
+        page.evaluate("MB.picked = false; MB.menus = 0")
+        page.evaluate("""() => { let shown = 0; const f = (ev) => { if (!ev.defaultPrevented) shown++; };
+            window.addEventListener('contextmenu', f); window._menuProbe = () => shown; }""")
+        for button in ("right", "middle"):
+            c0 = centre_x()
+            page.mouse.move(bb["x"] + 200, bb["y"] + 150)
+            page.mouse.down(button=button)
+            for k in range(1, 7):
+                page.mouse.move(bb["x"] + 200 + 10 * k, bb["y"] + 150, steps=1)
+            page.mouse.up(button=button)
+            page.wait_for_timeout(50)
+            c1 = centre_x()
+            check(c1 < c0 - 0.05 and page.evaluate(e + "md_zoom()") == 0 and page.evaluate("MB.picked") is False,
+                  tag + f": holding the {button} button drags the view ({c0} -> {c1}), no pick")
+            check(done(), tag + f": picture redrawn after the {button}-button drag")
+        page.mouse.click(bb["x"] + 200, bb["y"] + 150, button="right")
+        page.wait_for_timeout(50)
+        check(page.evaluate("MB.menus") >= 1 and page.evaluate("window._menuProbe()") == 0 and page.evaluate("MB.picked") is False,
+              tag + ": no context menu on the picture, a right click picks nothing")
+        check(page.evaluate("""() => { const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            document.querySelector('.readout').dispatchEvent(ev); return ev.defaultPrevented; }""") is False,
+              tag + ": the context menu still works off the picture")
+        page.locator("#home").click()
+        done()
+        x, y = page.evaluate(MB_XY_JS, [-1.0, 0.0])
+        page.mouse.click(bb["x"] + x, bb["y"] + y)
+        page.wait_for_timeout(50)
+        check(page.evaluate("MB.picked") is True and page.evaluate(e + "md_period()") == 2 and page.evaluate("MB.shownPts") >= 1,
+              tag + ": a left click still picks a point and shows its orbit (-1: a loop of 2)")
+        page.wait_for_timeout(400)     # not a double click with the taps below
     page.locator("#home").click()
     done()
     for _ in range(2):

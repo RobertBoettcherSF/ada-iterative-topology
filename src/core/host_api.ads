@@ -177,4 +177,44 @@ package Host_API is
    function LI_Tone_Mhz (Which : Integer) return Integer
      with Export, Convention => C, External_Name => "li_tone_mhz";
 
+   --  Item 4, the Collatz loop (v0.4). Numbers up to 64 bits cross the
+   --  integer interface as three base-1,000,000 parts: part 0 = units,
+   --  1 = millions, 2 = millions of millions (value = p2 * 10^12 + p1 * 10^6 + p0).
+   --  Set a start (1 .. 999,999,999,999,999): 0 = done, -1 = refused (state kept).
+   function CZ_Set_Start (P2, P1, P0 : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_set_start";
+   function CZ_Start (Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_start";
+   function CZ_Max_Start (Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_max_start";
+   --  0 = reached 1, 1 = stopped: the next 3n + 1 would not fit in 64 bits,
+   --  2 = gave up after the step limit.
+   function CZ_Result return Integer
+     with Export, Convention => C, External_Name => "cz_result";
+   --  Steps taken (to 1, or until the stop); values 0 .. steps.
+   function CZ_Steps return Integer
+     with Export, Convention => C, External_Name => "cz_steps";
+   function CZ_Value (I, Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_value";
+   function CZ_Peak (Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_peak";
+   function CZ_Peak_Step return Integer
+     with Export, Convention => C, External_Name => "cz_peak_step";
+   --  Digits of the start; the record holder below 10^digits; 1 when the
+   --  start itself takes more steps than every smaller start.
+   function CZ_Digits return Integer
+     with Export, Convention => C, External_Name => "cz_digits";
+   function CZ_Record_Start (Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_record_start";
+   function CZ_Record_Steps return Integer
+     with Export, Convention => C, External_Name => "cz_record_steps";
+   function CZ_Is_Record return Integer
+     with Export, Convention => C, External_Name => "cz_is_record";
+   --  For the coral and the steps chart (starts 1 .. 2^31 - 1): the next
+   --  value (-1 when it would not fit in 31 bits) and the steps to 1.
+   function CZ_Next32 (N : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_next32";
+   function CZ_Steps32 (N : Integer) return Integer
+     with Export, Convention => C, External_Name => "cz_steps32";
+
 end Host_API;

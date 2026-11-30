@@ -363,6 +363,122 @@ def typed_input(page, tag):
     check(page.evaluate(e + "li_phase()") == 46 and pb.input_value() == "46", tag + ": Escape leaves the phase as it was")
 
 
+def collatz(page, tag, phone, browser_name, w):
+    """Item 4 (v0.4): reached from the hub's fourth Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(3).click()
+    page.wait_for_function("window.CZ && CZ.ready", timeout=15000)
+    tag = tag + " cz"
+    e = "CZ.e."
+    check(page.url.endswith("/docs/collatz/"), tag + ": hub links to collatz/")
+    common(page, tag)
+    sb = page.locator("#start")
+    check(sb.input_value() == "27" and page.evaluate(e + "cz_steps()") == 111 and page.locator("#steps").inner_text() == "111 steps to 1"
+          and "9,232" in page.locator("#peak").inner_text() and "step 77" in page.locator("#peak").inner_text(),
+          tag + ": 27 by default: 111 steps, peak 9,232 at step 77")
+    rec = page.locator("#record").inner_text()
+    check("below 100, 97 takes the most steps (118)" in rec and "27 is a record itself" in rec, tag + ": record line " + rec)
+    check(sb.get_attribute("inputmode") == "numeric" and page.evaluate("parseFloat(getComputedStyle(document.getElementById('start')).fontSize)") >= 16,
+          tag + ": start box: numeric keypad, 16 px text")
+    check(page.evaluate("CZ.playing") is True, tag + ": plays on load")
+    page.wait_for_timeout(300)
+    check(page.evaluate("CZ.voice") is None and page.evaluate("CZ.notes") == 0, tag + ": no sound before Tap for sound")
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    try:
+        page.wait_for_function("AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === 'running'", timeout=6000)
+    except Exception:
+        pass
+    page.locator("#step").click()
+    page.wait_for_timeout(50)
+    check(page.evaluate("CZ.playing") is False and page.evaluate("CZ.notes") >= 1
+          and page.evaluate("!!CZ.voice && CZ.voice.o.type === 'sine' && CZ.voice.peak <= 0.008 && CZ.lastHz >= 196 && CZ.lastHz <= 785"),
+          tag + ": Step pauses and plays one quiet sine note (peak <= 0.008) " + json.dumps(page.evaluate("[CZ.notes, CZ.lastHz]")))
+    s0 = page.evaluate("CZ.shown")
+    page.locator("#step").click()
+    check(page.evaluate("CZ.shown") == s0 + 1 and f"step {s0 + 1} of 111" in page.locator("#tag").inner_text(),
+          tag + ": Step moves one step (" + page.locator("#tag").inner_text() + ")")
+    # a short path to the end: 7 (16 steps), then the 4, 2, 1 figure
+    sb.fill("7")
+    sb.press("Enter")
+    check(page.evaluate(e + "cz_steps()") == 16 and page.evaluate("CZ.playing") is True and page.evaluate("CZ.shown") <= 1,
+          tag + ": typed 7 plays from the start")
+    try:
+        page.wait_for_function("CZ.shown === total() && !CZ.playing", timeout=12000)
+    except Exception:
+        pass
+    check(page.evaluate("CZ.shown === total() && total() === 19 && !CZ.playing"), tag + ": 7 ends after 16 steps plus the 4, 2, 1 loop")
+    check(page.evaluate("JSON.stringify(CZ.figure)") == "[392,329.63,261.63]", tag + ": the loop plays as three soft notes G4, E4, C4 " + page.evaluate("JSON.stringify(CZ.figure)"))
+    check(page.locator("#play").inner_text() == "▶ Play", tag + ": Play button back after the end")
+    page.screenshot(path=os.path.join(SHOTS, f"cz-end-{browser_name}-{w}.png"), full_page=False)
+
+    def typed(text, how="enter"):
+        sb.fill(text)
+        if how == "enter":
+            sb.press("Enter")
+        else:
+            sb.evaluate("(b) => b.blur()")
+        page.wait_for_timeout(30)
+
+    typed("1,000,000")
+    check(page.evaluate(e + "cz_steps()") == 152 and sb.input_value() == "1000000", tag + ": 1,000,000 typed with commas: 152 steps")
+    typed("1e15", how="blur")
+    check(sb.input_value() == "999999999999999" and page.evaluate(e + "cz_steps()") == 567,
+          tag + ": 1e15 clamped to 999,999,999,999,999 (567 steps), applied on blur")
+    typed("99999999999999999999")
+    check(sb.input_value() == "999999999999999", tag + ": 20 digits clamped to the largest start")
+    typed("abc")
+    check(sb.input_value() == "999999999999999", tag + ": garbled input keeps the start")
+    typed("-5")
+    check(sb.input_value() == "1" and page.locator("#steps").inner_text() == "Already 1: 0 steps", tag + ": -5 clamped to 1 (0 steps)")
+    typed("12327829503")
+    st = page.locator("#steps")
+    check(page.evaluate(e + "cz_result()") == 1 and "Stopped at step 201" in st.inner_text() and "stop" in st.get_attribute("class")
+          and "6,907,466,304,801,683,909" in page.locator("#peak").inner_text(),
+          tag + ": 12,327,829,503 stops at step 201 with a clear message, no wrong answer")
+    page.evaluate("setPlaying(false); CZ.shown = total(); CZ.pos = CZ.shown; refreshText(); dirty = true")
+    page.wait_for_timeout(100)
+    page.screenshot(path=os.path.join(SHOTS, f"cz-stop-{browser_name}-{w}.png"), full_page=False)
+    page.locator("#random").click()
+    rv = page.evaluate("Number(CZ.start)")
+    check(3 <= rv <= 1e9 and page.evaluate(e + "cz_result()") == 0 and sb.input_value() == str(rv), tag + f": Random picks {rv}")
+    typed("27")
+    page.locator("#play").click()
+    check(page.evaluate("CZ.playing") is False, tag + ": Pause")
+    check(page.evaluate("CZ.voice") is None, tag + ": pause stops the sound")
+    page.evaluate("CZ.shown = total(); CZ.pos = CZ.shown; refreshText(); dirty = true")
+    ln = page.evaluate("CZ.lines")
+    check(ln["path"] >= (3.3 if phone else 2.2) and ln["dot"] >= (7.5 if phone else 5), tag + ": thick path and pen dot " + json.dumps(ln))
+    page.wait_for_timeout(100)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.screenshot(path=os.path.join(SHOTS, f"cz-{browser_name}-{w}.png"), full_page=False)
+    # all starts 1 .. N: coral and steps chart
+    check(page.evaluate("CZ.coral.N") == 1000 and page.evaluate("CZ.coralNodes") > 2000 and page.evaluate("CZ.coralHighlight") is True
+          and page.evaluate("CZ.chartMax") == 178, tag + ": coral of 1..1000 (27 highlighted), most steps below 1000 = 178")
+    t0 = page.evaluate("performance.now()")
+    page.evaluate("() => { const s = document.getElementById('n'); s.value = '5000'; s.dispatchEvent(new Event('input')); }")
+    page.wait_for_function("CZ.coral.N === 5000", timeout=10000)
+    ms = page.evaluate("performance.now()") - t0
+    check(page.evaluate("CZ.chartMax") == 237 and page.locator("#nval").inner_text() == "5,000" and ms < 3000,
+          tag + f": N = 5,000: chart max 237 steps (3,711), drawn in {ms:.0f} ms")
+    page.locator("#coral").scroll_into_view_if_needed()
+    page.screenshot(path=os.path.join(SHOTS, f"cz-coral-{browser_name}-{w}.png"), full_page=False)
+    page.evaluate("() => { const s = document.getElementById('n'); s.value = '1000'; s.dispatchEvent(new Event('input')); }")
+    r0 = page.evaluate(e + "cz_steps()")
+    sb.fill("")
+    sb.press_sequentially("5")
+    check(page.evaluate(e + "cz_steps()") == r0 and page.evaluate("CZ.playing") is False, tag + ": typing in the box changes nothing until Enter")
+    sb.press("Escape")
+    check(sb.input_value() == "27", tag + ": Escape keeps 27")
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("start") == "27" and st.get("steps") == 111 and st.get("result") == 0 and st.get("n") == 1000,
+          tag + ": report settings " + json.dumps(st))
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -412,9 +528,10 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        check(page.locator("a.go").count() == 3 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
-              and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/",
-              tag + " hub: steps 1-3 are open (pi/, epicycles/, lissajous/)")
+        check(page.locator("a.go").count() == 4 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
+              and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/"
+              and page.locator("a.go").nth(3).get_attribute("href") == "collatz/",
+              tag + " hub: steps 1-4 are open (pi/, epicycles/, lissajous/, collatz/)")
         page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
@@ -519,6 +636,7 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         epicycles(page, tag, phone, browser_name, w)
         lissajous(page, tag, phone, browser_name, w)
+        collatz(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -535,6 +653,9 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/lissajous/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.LI && LI.ready", timeout=15000)
         check(page.evaluate("LI.e.li_ratios()") == 6, f"{browser_name}: lissajous with wasm served as {label}")
+        page.goto(base + f"/docs/collatz/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.CZ && CZ.ready", timeout=15000)
+        check(page.evaluate("CZ.e.cz_steps()") == 111, f"{browser_name}: collatz with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
@@ -547,6 +668,9 @@ def run(pw, browser_name, base):
     page.goto(base + "/docs/lissajous/index.html")
     page.wait_for_function("window.LI && LI.ready", timeout=15000)
     check(page.evaluate("LI.playing") is False and page.evaluate("LI.trace.length") >= 1600, f"{browser_name}: lissajous starts paused under reduced motion, whole curve shown")
+    page.goto(base + "/docs/collatz/index.html")
+    page.wait_for_function("window.CZ && CZ.ready", timeout=15000)
+    check(page.evaluate("CZ.playing") is False and page.evaluate("CZ.shown === total()"), f"{browser_name}: collatz does not play under reduced motion, whole path shown")
     ctx.close()
     browser.close()
 

@@ -82,5 +82,24 @@ WebAssembly.instantiate(bytes, { env }).then(({ instance }) => {
     }
   }
   e.li_set_ratio(2); e.li_set_detune(0); e.li_set_phase(90);
+  const starts = [[0, 0, 1], [0, 0, 2], [0, 0, 27], [0, 0, 97], [0, 0, 871], [0, 0, 837799],
+    [0, 63, 728127], [0, 1410, 123943], [0, 8528, 817511], [0, 12327, 829503],
+    [7, 887663, 552367], [942, 488749, 153153], [999, 999999, 999999],
+    [1000, 0, 0], [0, 0, 0], [0, 0, 1000000]];
+  for (const [p2, p1, p0] of starts) {
+    const ok = e.cz_set_start(p2, p1, p0);
+    let sum = 0n;
+    for (let i = 0; i <= e.cz_steps(); i++)
+      sum += BigInt(e.cz_value(i, 0)) * BigInt(i + 1) + BigInt(e.cz_value(i, 1)) * BigInt(i + 2) + BigInt(e.cz_value(i, 2)) * BigInt(i + 3);
+    out.push(`cz start ${p2} ${p1} ${p0} set ${ok} now ${e.cz_start(2)} ${e.cz_start(1)} ${e.cz_start(0)} result ${e.cz_result()} steps ${e.cz_steps()}` +
+      ` peak ${e.cz_peak(2)} ${e.cz_peak(1)} ${e.cz_peak(0)} at ${e.cz_peak_step()} digits ${e.cz_digits()}` +
+      ` record ${e.cz_record_start(2)} ${e.cz_record_start(1)} ${e.cz_record_start(0)} ${e.cz_record_steps()} is ${e.cz_is_record()} sum ${sum}`);
+  }
+  {
+    let ss = 0n, ns = 0n;
+    for (let n = 0; n <= 10000; n++) { ss += BigInt(e.cz_steps32(n)) * BigInt(n + 1); ns += BigInt(e.cz_next32(n)) * BigInt(n + 1); }
+    out.push(`cz small steps ${ss} next ${ns} edge ${e.cz_next32(715827882)} ${e.cz_next32(715827883)} ${e.cz_next32(2147483647)} ${e.cz_steps32(2147483647)}`);
+  }
+  e.cz_set_start(0, 0, 27);
   process.stdout.write(out.join("\n") + "\n");
 });

@@ -6,7 +6,8 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 - Live: https://robertboettchersf.github.io/ada-iterative-topology/ (hub) ·
   step 1: https://robertboettchersf.github.io/ada-iterative-topology/pi/ ·
   step 2: https://robertboettchersf.github.io/ada-iterative-topology/epicycles/ ·
-  step 3: https://robertboettchersf.github.io/ada-iterative-topology/lissajous/
+  step 3: https://robertboettchersf.github.io/ada-iterative-topology/lissajous/ ·
+  step 4: https://robertboettchersf.github.io/ada-iterative-topology/collatz/
 - Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md) · web-safe checklist: [docs/WEB_SAFE.md](docs/WEB_SAFE.md)
 
 | Step | Page | Status |
@@ -14,7 +15,8 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 | 1 Archimedes' π (hexagon doubled to 786,432 sides) | `docs/pi/` | v0.1.3 |
 | 2 Fourier epicycles (up to 401 turning circles draw ∞, square, heart, star) | `docs/epicycles/` | v0.2.1 |
 | 3 Lissajous curves (ratios 1:1 … 5:4, phase, detune: closed or open; type exact values such as +0.015) | `docs/lissajous/` | v0.3.1 |
-| 4 Collatz · 4 Collatz · 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
+| 4 The Collatz loop (any start up to 999,999,999,999,999: path, peak, record; coral and steps of 1 … N) | `docs/collatz/` | v0.4 |
+| 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
 
 ## Commands
 
@@ -46,6 +48,13 @@ Prints, for each curve, the largest error of the drawing with 1, 3, 10, 30, 100 
 Prints, for each ratio, the two tones and the pen at the start and after one turn (in tune: the
 same point; detuned by 0.03: another one).
 
+```
+./bin/it collatz
+```
+
+Prints steps, peak and the record holder for some starts (27, 97, 871, …), including one that
+stops because 3n + 1 would need more than 64 bits. `./bin/it collatz 27` does one start.
+
 Optional, bot side or wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
 (never downloaded by these scripts):
 
@@ -56,20 +65,20 @@ python3 tools/smoke_web.py
 ```
 
 `build.sh` writes `docs/index.html`, `docs/pi/index.html`, `docs/epicycles/index.html`,
-`docs/lissajous/index.html` and a `version.txt` beside each.
+`docs/lissajous/index.html`, `docs/collatz/index.html` and a `version.txt` beside each.
 `determinism.sh` checks that the native and WebAssembly builds print identical numbers.
-`smoke_web.py` drives all four pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
+`smoke_web.py` drives all five pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
 sizes (touch: drag, pinch, double tap) and at 1280 px.
 
 If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
 
 ## Local zip
 
-`make zip` writes `zips/ada-iterative-topology-v0.3.1.zip`, which unpacks to
-`ada-iterative-topology-v0.3.1/`. Then, one command per step:
+`make zip` writes `zips/ada-iterative-topology-v0.4.zip`, which unpacks to
+`ada-iterative-topology-v0.4/`. Then, one command per step:
 
 ```
-cd ada-iterative-topology-v0.3.1
+cd ada-iterative-topology-v0.4
 ```
 
 ```
@@ -88,6 +97,10 @@ make test > results.txt 2>&1
 ./bin/it lissajous >> results.txt
 ```
 
+```
+./bin/it collatz >> results.txt
+```
+
 Upload `results.txt`.
 
 ## Layout
@@ -101,7 +114,8 @@ src/core/   Plain Ada core, web-safe (no heap, tasking, exceptions or I/O)
             pi_sound.*              notes for item 1
             epicycles.*             curves, discrete Fourier transform, circle chains (item 2)
             lissajous.*             ratios, gcd, pen position, returns, tones (item 3)
-            host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*, li_*)
+            collatz.*               64-bit rule with overflow guard, paths, records (item 4)
+            host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*, li_*, cz_*)
 src/cli/    it_cli.adb, raw_report.*  native runner (Text_IO allowed)
 tests/      smoke.adb, tests.gpr, determinism.sh, wasm_raw.js, check_version.sh
 web/        page templates and the shared shell (languages, sound, Debug/F9 report)

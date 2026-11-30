@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="The Collatz loop: halve even numbers, send odd n to 3n + 1, and every start tried so far falls into 4, 2, 1. Plain Ada in WebAssembly, step 4 of The Point at Infinity.">
+<title>4 · The Collatz loop — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.startrow { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 4px 0 10px; }
+.startrow label { color: var(--dim); font-size: .9rem; }
+/* 16 px text: iOS does not zoom the page when the box gets focus */
+.num { width: 100%; min-width: 0; min-height: 44px; padding: 4px 8px; box-sizing: border-box; text-align: right; font: 16px ui-monospace, Menlo, Consolas, monospace;
+  color: var(--text, #e8eefc); background: #0b1020; border: 1px solid #3d4a63; border-radius: 8px; }
+.num:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+.stage canvas { display: block; width: 100%; touch-action: manipulation; }
+.tag { font-size: .85rem; color: var(--dim); font-family: ui-monospace, Menlo, Consolas, monospace; text-align: center; margin: 6px 0 0; overflow-wrap: anywhere; }
+.legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.playrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout .v { font-size: 1.15rem; font-weight: 700; color: var(--ok); }
+.readout .v.stop { color: var(--warm); }
+.readout p { margin: 6px 0 0; }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+h2.sub { font-size: 1.05rem; margin: 18px 0 6px; }
+.slider { display: grid; grid-template-columns: auto 1fr minmax(64px, auto); gap: 8px; align-items: center; margin: 4px 0; }
+.slider .lbl { color: var(--dim); font-size: .9rem; }
+.slider .val { text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95rem; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="startrow">
+    <label for="start" data-t="start"></label>
+    <input id="start" class="num" type="text" inputmode="numeric" pattern="[0-9]*" enterkeyhint="go" autocomplete="off" spellcheck="false" aria-label="start number, 1 to 999,999,999,999,999">
+    <button id="random" type="button"></button>
+  </div>
+  <div class="stage" id="pathstage">
+    <canvas id="cv" aria-label="Collatz path"></canvas>
+    <div class="legend"><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendPath"></span></span><span style="color:#6be3c9"><i style="background:#6be3c9"></i><span data-t="legendLoop"></span></span></div>
+  </div>
+  <p class="tag" id="tag" aria-live="off"></p>
+  <div class="playrow">
+    <button id="step" type="button"></button>
+    <button id="play" type="button"></button>
+  </div>
+  <div class="readout" aria-live="polite">
+    <div class="v" id="steps"></div>
+    <p id="peak"></p>
+    <p class="note" id="record"></p>
+  </div>
+  <h2 class="sub" data-t="allTitle"></h2>
+  <div class="slider"><span class="lbl">N</span><input id="n" type="range" min="10" max="5000" step="10" value="1000" aria-label="N"><span class="val" id="nval"></span></div>
+  <div class="stage" id="coralstage">
+    <canvas id="coral" aria-label="Collatz coral"></canvas>
+    <div class="legend"><span style="color:#9fb3d9" data-t="legendCoral"></span></div>
+  </div>
+  <p class="note" data-t="coralNote"></p>
+  <div class="stage" id="chartstage" style="margin-top:10px">
+    <canvas id="chart" aria-label="steps for every start"></canvas>
+    <div class="legend"><span style="color:#9fb3d9" data-t="legendChart"></span></div>
+  </div>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const PAGE = { id: "collatz", path: "collatz/", strings: {
+  "en-GB": {
+    title: "4 · The Collatz loop",
+    lead: "Pick a whole number. Halve it if it is even; otherwise triple it and add 1. Repeat. Every start ever tried ends up in the loop 4, 2, 1, but nobody has proved that every start does.",
+    start: "Start", random: "🎲 Random", step: "Step ▸", play: "▶ Play", pause: "⏸ Pause",
+    legendPath: "path", legendLoop: "4, 2, 1 loop", legendCoral: "paths of 1 … N joined at 1", legendChart: "steps to 1 for each start 1 … N",
+    steps: "{n} steps to 1", stepsOne: "1 step to 1", stepsZero: "Already 1: 0 steps",
+    stopped: "Stopped at step {k}: too big for 64 bits",
+    stoppedNote: "At step {k} the number {v} is odd, and 3n + 1 would be larger than 18,446,744,073,709,551,615, the biggest 64-bit number. Ada stops here rather than give a wrong answer.",
+    gaveUp: "Stopped after {k} steps (the step limit)",
+    peak: "Peak {p} at step {k}", peakSoFar: "Highest so far {p} at step {k}",
+    recordHolder: "Record for its size: below {lim}, {r} takes the most steps ({s}).",
+    isRecord: "{n} is a record itself: more steps than any smaller start.",
+    tagStep: "step {i} of {s}",
+    allTitle: "All starts from 1 to N",
+    coralNote: "Each start's path, drawn backwards from 1: a small turn left on an even step, a bigger turn right on an odd one. Paths that meet share a branch.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>The rule: <code>n → n / 2</code> if n is even, <code>n → 3n + 1</code> if odd. 27 needs 111 steps and climbs to 9,232 before it falls into 4 → 2 → 1. Computers have checked every start up to about 2.36 · 10²¹ and all reach 1, but that is not a proof; this page shows examples, it proves nothing.</p><p>Ada does the arithmetic in 64-bit unsigned integers. Before each 3n + 1 it checks that n is at most (2⁶⁴ − 2) / 3; if not, the run stops with a message. Example: 12,327,829,503 would pass 2⁶⁴ at step 201. Starts go up to 999,999,999,999,999. The page talks to Ada in integers only, so a big number crosses as three parts of six digits.</p><p>The record line uses the delay records (OEIS A006877): starts that need more steps than every smaller one; a test checks the table against a brute-force scan below 10⁶ and every count Ada can reach. The coral and the chart use the same Ada rule. After “Tap for sound” each step plays a quiet sine whose pitch follows the size of the number (logarithm), and the 4, 2, 1 loop ends as three soft notes.</p>",
+    credit: "Step 4 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Collatz_conjecture\">Collatz conjecture</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "4 · Die Collatz-Schleife",
+    lead: "Wähle eine ganze Zahl. Ist sie gerade, halbiere sie, sonst verdreifache sie und addiere 1. Wiederhole. Jeder je probierte Start landet in der Schleife 4, 2, 1, aber niemand hat bewiesen, dass es jeder tut.",
+    start: "Start", random: "🎲 Zufall", step: "Schritt ▸", play: "▶ Abspielen", pause: "⏸ Pause",
+    legendPath: "Weg", legendLoop: "Schleife 4, 2, 1", legendCoral: "Wege von 1 … N, vereint bei 1", legendChart: "Schritte bis 1 für jeden Start 1 … N",
+    steps: "{n} Schritte bis 1", stepsOne: "1 Schritt bis 1", stepsZero: "Schon 1: 0 Schritte",
+    stopped: "Angehalten bei Schritt {k}: zu groß für 64 Bit",
+    stoppedNote: "Bei Schritt {k} ist die Zahl {v} ungerade, und 3n + 1 wäre größer als 18.446.744.073.709.551.615, die größte 64-Bit-Zahl. Ada hält hier an, statt eine falsche Antwort zu geben.",
+    gaveUp: "Angehalten nach {k} Schritten (Schrittgrenze)",
+    peak: "Gipfel {p} bei Schritt {k}", peakSoFar: "Bisher höchster Wert {p} bei Schritt {k}",
+    recordHolder: "Rekord für seine Größe: unter {lim} braucht {r} die meisten Schritte ({s}).",
+    isRecord: "{n} ist selbst ein Rekord: mehr Schritte als jeder kleinere Start.",
+    tagStep: "Schritt {i} von {s}",
+    allTitle: "Alle Starts von 1 bis N",
+    coralNote: "Der Weg jedes Starts, rückwärts von 1 gezeichnet: bei einem geraden Schritt eine kleine Drehung nach links, bei einem ungeraden eine größere nach rechts. Wege, die sich treffen, teilen einen Ast.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Die Regel: <code>n → n / 2</code>, wenn n gerade ist, <code>n → 3n + 1</code>, wenn ungerade. 27 braucht 111 Schritte und steigt bis 9.232, bevor es in 4 → 2 → 1 fällt. Computer haben jeden Start bis etwa 2,36 · 10²¹ geprüft, alle erreichen 1, aber das ist kein Beweis; diese Seite zeigt Beispiele, sie beweist nichts.</p><p>Ada rechnet mit vorzeichenlosen 64-Bit-Ganzzahlen. Vor jedem 3n + 1 prüft es, dass n höchstens (2⁶⁴ − 2) / 3 ist; sonst hält der Lauf mit einer Meldung an. Beispiel: 12.327.829.503 würde bei Schritt 201 über 2⁶⁴ gehen. Starts reichen bis 999.999.999.999.999. Die Seite spricht mit Ada nur in ganzen Zahlen, eine große Zahl reist daher als drei Teile zu sechs Ziffern.</p><p>Die Rekordzeile nutzt die Verzögerungsrekorde (OEIS A006877): Starts, die mehr Schritte brauchen als jeder kleinere; ein Test prüft die Tabelle gegen eine vollständige Suche unter 10⁶ und jede Zahl, die Ada erreichen kann. Koralle und Diagramm nutzen dieselbe Ada-Regel. Nach „Für Ton tippen“ spielt jeder Schritt einen leisen Sinus, dessen Tonhöhe der Größe der Zahl folgt (Logarithmus), und die Schleife 4, 2, 1 endet mit drei sanften Tönen.</p>",
+    credit: "Schritt 4 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Collatz_conjecture\">Collatz conjecture</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "4 · El bucle de Collatz",
+    lead: "Elige un número entero. Si es par, divídelo entre 2; si no, multiplícalo por 3 y suma 1. Repite. Todos los inicios probados acaban en el bucle 4, 2, 1, pero nadie ha demostrado que lo hagan todos.",
+    start: "Inicio", random: "🎲 Al azar", step: "Paso ▸", play: "▶ Reproducir", pause: "⏸ Pausa",
+    legendPath: "camino", legendLoop: "bucle 4, 2, 1", legendCoral: "caminos de 1 … N unidos en 1", legendChart: "pasos hasta 1 para cada inicio 1 … N",
+    steps: "{n} pasos hasta 1", stepsOne: "1 paso hasta 1", stepsZero: "Ya es 1: 0 pasos",
+    stopped: "Detenido en el paso {k}: demasiado grande para 64 bits",
+    stoppedNote: "En el paso {k} el número {v} es impar y 3n + 1 superaría 18.446.744.073.709.551.615, el mayor número de 64 bits. Ada se detiene aquí en lugar de dar una respuesta errónea.",
+    gaveUp: "Detenido tras {k} pasos (límite de pasos)",
+    peak: "Cima {p} en el paso {k}", peakSoFar: "Máximo hasta ahora {p} en el paso {k}",
+    recordHolder: "Récord para su tamaño: por debajo de {lim}, {r} es el que más pasos necesita ({s}).",
+    isRecord: "{n} es un récord: más pasos que cualquier inicio menor.",
+    tagStep: "paso {i} de {s}",
+    allTitle: "Todos los inicios de 1 a N",
+    coralNote: "El camino de cada inicio, dibujado hacia atrás desde 1: un giro pequeño a la izquierda en un paso par y uno mayor a la derecha en uno impar. Los caminos que se encuentran comparten rama.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>La regla: <code>n → n / 2</code> si n es par, <code>n → 3n + 1</code> si es impar. 27 necesita 111 pasos y sube hasta 9.232 antes de caer en 4 → 2 → 1. Los ordenadores han comprobado todos los inicios hasta unos 2,36 · 10²¹ y todos llegan a 1, pero eso no es una demostración; esta página muestra ejemplos, no demuestra nada.</p><p>Ada calcula con enteros de 64 bits sin signo. Antes de cada 3n + 1 comprueba que n no pase de (2⁶⁴ − 2) / 3; si pasa, el cálculo se detiene con un mensaje. Ejemplo: 12.327.829.503 superaría 2⁶⁴ en el paso 201. Los inicios llegan hasta 999.999.999.999.999. La página habla con Ada solo con enteros, así que un número grande viaja en tres partes de seis cifras.</p><p>La línea de récord usa los récords de retardo (OEIS A006877): inicios que necesitan más pasos que todos los menores; una prueba compara la tabla con una búsqueda completa por debajo de 10⁶ y con cada cuenta que Ada puede alcanzar. El coral y el gráfico usan la misma regla en Ada. Tras «Toca para sonido» cada paso suena como un seno suave cuya altura sigue el tamaño del número (logaritmo), y el bucle 4, 2, 1 termina con tres notas suaves.</p>",
+    credit: "Paso 4 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Collatz_conjecture\">Collatz conjecture</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "4 · La boucle de Collatz",
+    lead: "Choisissez un nombre entier. S’il est pair, divisez-le par 2 ; sinon, triplez-le et ajoutez 1. Recommencez. Tous les départs essayés finissent dans la boucle 4, 2, 1, mais personne n’a prouvé que tous le font.",
+    start: "Départ", random: "🎲 Au hasard", step: "Pas ▸", play: "▶ Lire", pause: "⏸ Pause",
+    legendPath: "chemin", legendLoop: "boucle 4, 2, 1", legendCoral: "chemins de 1 … N réunis en 1", legendChart: "pas jusqu’à 1 pour chaque départ 1 … N",
+    steps: "{n} pas jusqu’à 1", stepsOne: "1 pas jusqu’à 1", stepsZero: "Déjà 1 : 0 pas",
+    stopped: "Arrêté au pas {k} : trop grand pour 64 bits",
+    stoppedNote: "Au pas {k}, le nombre {v} est impair et 3n + 1 dépasserait 18 446 744 073 709 551 615, le plus grand nombre sur 64 bits. Ada s’arrête ici plutôt que de donner une réponse fausse.",
+    gaveUp: "Arrêté après {k} pas (limite de pas)",
+    peak: "Sommet {p} au pas {k}", peakSoFar: "Plus haut jusqu’ici {p} au pas {k}",
+    recordHolder: "Record pour sa taille : sous {lim}, {r} demande le plus de pas ({s}).",
+    isRecord: "{n} est lui-même un record : plus de pas que tout départ plus petit.",
+    tagStep: "pas {i} sur {s}",
+    allTitle: "Tous les départs de 1 à N",
+    coralNote: "Le chemin de chaque départ, dessiné à rebours depuis 1 : un petit virage à gauche à un pas pair, un plus grand à droite à un pas impair. Les chemins qui se rejoignent partagent une branche.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>La règle : <code>n → n / 2</code> si n est pair, <code>n → 3n + 1</code> s’il est impair. 27 demande 111 pas et monte jusqu’à 9 232 avant de tomber dans 4 → 2 → 1. Les ordinateurs ont vérifié tous les départs jusqu’à environ 2,36 · 10²¹ et tous atteignent 1, mais ce n’est pas une preuve ; cette page montre des exemples, elle ne prouve rien.</p><p>Ada calcule en entiers non signés de 64 bits. Avant chaque 3n + 1, il vérifie que n ne dépasse pas (2⁶⁴ − 2) / 3 ; sinon le calcul s’arrête avec un message. Exemple : 12 327 829 503 dépasserait 2⁶⁴ au pas 201. Les départs vont jusqu’à 999 999 999 999 999. La page ne parle à Ada qu’en entiers ; un grand nombre voyage donc en trois parties de six chiffres.</p><p>La ligne de record utilise les records de durée (OEIS A006877) : les départs qui demandent plus de pas que tous les plus petits ; un test compare la table à une recherche complète sous 10⁶ et à chaque compte qu’Ada peut atteindre. Le corail et le graphique utilisent la même règle Ada. Après « Touchez pour le son », chaque pas joue un sinus doux dont la hauteur suit la taille du nombre (logarithme), et la boucle 4, 2, 1 finit par trois notes douces.</p>",
+    credit: "Étape 4 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Collatz_conjecture\">Collatz conjecture</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.CZ && CZ.ready ? { start: String(CZ.start), result: CZ.e.cz_result(), steps: CZ.e.cz_steps(), peak: String(CZ.peak),
+    shown: CZ.shown, playing: CZ.playing, n: Number(nIn.value), voice: !!CZ.voice, canvas: [CZ.w, CZ.h] } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const CZ = { ready: false, e: null, w: 0, h: 0, start: 27n, path: [], peak: 1n, shown: 0, pos: 0, playing: false, voice: null, notes: 0, figure: [], lastHz: 0 };
+window.CZ = CZ;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const coral = document.getElementById("coral"), cctx = coral.getContext("2d");
+const chart = document.getElementById("chart"), hctx = chart.getContext("2d");
+const startBox = document.getElementById("start"), nIn = document.getElementById("n");
+const playBtn = document.getElementById("play"), stepBtn = document.getElementById("step");
+const MILLION = 1000000n;
+let dirty = true, allDirty = true;
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function num(n) { return typeof n === "bigint" ? n.toLocaleString(lang) : Number(n).toLocaleString(lang); }
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function lineScale() { return isPhone() ? 1.5 : 1; }
+function lwFor(css) { return Math.max(css * lineScale(), 2 / (devicePixelRatio || 1)); }
+function big(f) { return BigInt(f(2)) * MILLION * MILLION + BigInt(f(1)) * MILLION + BigInt(f(0)); }
+function parts(v) { return [Number(v / (MILLION * MILLION)), Number((v / MILLION) % MILLION), Number(v % MILLION)]; }
+function maxStart() { return big((p) => CZ.e.cz_max_start(p)); }
+function log2Big(v) { const s = v.toString(2).length; return s <= 52 ? Math.log2(Number(v)) : (s - 52) + Math.log2(Number(v >> BigInt(s - 52))); }
+function supDigits(d) { return String(d).replace(/\d/g, (c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]); }
+
+// The whole path from Ada, as BigInts (values can pass 2^53).
+function loadPath() {
+  const e = CZ.e, n = e.cz_steps();
+  CZ.start = big((p) => e.cz_start(p));
+  CZ.path = [];
+  for (let i = 0; i <= n; i++) CZ.path.push(big((p) => e.cz_value(i, p)));
+  CZ.peak = big((p) => e.cz_peak(p));
+  CZ.logs = CZ.path.map(log2Big);
+  CZ.logPeak = Math.max(4, log2Big(CZ.peak));
+}
+// Points shown: the path, plus 4, 2, 1 once more when it reached 1.
+function total() { return CZ.path.length - 1 + (CZ.e.cz_result() === 0 ? 3 : 0); }
+function valueAt(i) { const s = CZ.path.length - 1; return i <= s ? CZ.path[i] : [4n, 2n, 1n][i - s - 1]; }
+function setStart(v, how) {
+  const max = maxStart();
+  if (v < 1n) v = 1n;
+  if (v > max) v = max;
+  const [a, b, c] = parts(v);
+  if (CZ.e.cz_set_start(a, b, c) !== 0) return;
+  loadPath();
+  event("start", { n: String(v), how, result: CZ.e.cz_result(), steps: CZ.e.cz_steps() });
+  stopVoice();
+  CZ.figure = [];
+  CZ.playing = !reducedMotion();
+  CZ.shown = CZ.playing ? 0 : total(); CZ.pos = CZ.shown;
+  CZ.last = performance.now();
+  startBox.value = String(CZ.start);
+  refreshText(); dirty = true; allDirty = true;
+}
+// Typed start: separators (spaces, commas, dots, apostrophes) are ignored and
+// 1e15-style input is read; clamped to 1 .. max; no digits keeps the start.
+function parseStart(s) {
+  const raw = String(s).trim().replace(/[\u2212\u2013]/g, "-");
+  const sci = raw.replace(/[\s,_'’\u00a0\u202f]/g, "").match(/^([-+]?\d+(?:\.\d+)?)e\+?(\d{1,3})$/i);
+  if (sci) { const [m, f = ""] = sci[1].replace("+", "").split("."), ex = Number(sci[2]) - f.length;
+    const base = BigInt(m.replace("-", "") + f); return m.startsWith("-") ? 0n : ex >= 0 ? base * 10n ** BigInt(Math.min(ex, 40)) : base / 10n ** BigInt(-ex); }
+  const digits = raw.replace(/[^0-9]/g, "");
+  if (!digits) return null;
+  return /^\s*-/.test(raw) ? 0n : BigInt(digits.slice(0, 40));
+}
+function applyStart() {
+  const v = parseStart(startBox.value);
+  if (v === null) { startBox.value = String(CZ.start); return; }
+  const max = maxStart(), c = v < 1n ? 1n : v > max ? max : v;
+  if (c !== CZ.start) setStart(c, "typed"); else startBox.value = String(CZ.start);
+}
+
+function refreshText() {
+  const e = CZ.e, res = e.cz_result(), n = e.cz_steps(), k = e.cz_peak_step();
+  if (document.activeElement !== startBox) startBox.value = String(CZ.start);
+  const st = document.getElementById("steps");
+  st.classList.toggle("stop", res !== 0);
+  st.textContent = res === 1 ? fmt(t("stopped"), { k: num(n) }) : res === 2 ? fmt(t("gaveUp"), { k: num(n) })
+    : n === 0 ? t("stepsZero") : n === 1 ? t("stepsOne") : fmt(t("steps"), { n: num(n) });
+  const peak = document.getElementById("peak");
+  peak.textContent = res === 1 ? fmt(t("stoppedNote"), { k: num(n), v: num(CZ.path[n]) }) + " " + fmt(t("peakSoFar"), { p: num(CZ.peak), k: num(k) })
+    : fmt(t("peak"), { p: num(CZ.peak), k: num(k) });
+  const d = e.cz_digits(), lim = d <= 6 ? num(10 ** d) : "10" + supDigits(d);
+  const r = big((p) => e.cz_record_start(p));
+  document.getElementById("record").textContent = fmt(t("recordHolder"), { lim, r: num(r), s: num(e.cz_record_steps()) })
+    + (e.cz_is_record() === 1 ? " " + fmt(t("isRecord"), { n: num(CZ.start) }) : "");
+  playBtn.textContent = CZ.playing ? t("pause") : t("play");
+  stepBtn.textContent = t("step");
+  document.getElementById("random").textContent = t("random");
+  document.getElementById("nval").textContent = num(Number(nIn.value));
+  refreshTag();
+}
+function refreshTag() {
+  const s = CZ.path.length - 1, i = Math.min(CZ.shown, total());
+  document.getElementById("tag").textContent = "n = " + num(valueAt(i)) + " · " + fmt(t("tagStep"), { i: num(Math.min(i, s)), s: num(s) });
+}
+PAGE.onLang = () => { if (CZ.ready) { refreshText(); allDirty = true; dirty = true; } };
+
+// Sound: one quiet sine voice (never louder than 0.008, as v0.2.1). Each step
+// is a note whose pitch follows log2 of the number (pentatonic, two octaves
+// from G3 up to the peak); the 4, 2, 1 loop is three soft notes G4, E4, C4.
+const PEAK = 0.008, PENTA = [0, 2, 4, 7, 9];
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+function pitchFor(i) {
+  const x = Math.max(0, Math.min(1, CZ.logs[i] / CZ.logPeak)), semis = x * 24;
+  const oct = Math.floor(semis / 12), within = semis - 12 * oct;
+  let best = 0; for (const p of PENTA) if (Math.abs(p - within) < Math.abs(best - within)) best = p;
+  return 196 * Math.pow(2, (12 * oct + best) / 12);
+}
+function playNote(hz, loopNote) {
+  if (!soundReady()) return;
+  const c = AUDIO.ctx, t0 = c.currentTime;
+  if (!CZ.voice) {
+    playbackSession();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = hz; g.gain.value = 0.0001;
+    o.connect(g); g.connect(AUDIO.master); o.start();
+    CZ.voice = { o, g, peak: PEAK };
+  }
+  const { o, g } = CZ.voice;
+  o.frequency.setTargetAtTime(hz, t0, 0.015);                    // a short glide, no jumps
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.linearRampToValueAtTime(loopNote ? PEAK * 0.8 : PEAK, t0 + (loopNote ? 0.06 : 0.025));
+  g.gain.setTargetAtTime(loopNote ? 0.0002 : 0.0015, t0 + 0.07, loopNote ? 0.3 : 0.12);
+  CZ.notes++; CZ.lastHz = hz; CZ.lastNote = performance.now(); AUDIO.last = "note"; AUDIO.count++;
+}
+function stopVoice(slow) {
+  if (!CZ.voice) return;
+  const t0 = AUDIO.ctx.currentTime, { o, g } = CZ.voice, f = slow ? 1.2 : 0.4;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + f); o.stop(t0 + f + 0.05);
+  CZ.voice = null;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
+const LOOP_HZ = [392, 329.63, 261.63];
+function sounded(i, single) {
+  const s = CZ.path.length - 1;
+  if (i > s) { const j = i - s - 1; playNote(LOOP_HZ[j], true); CZ.figure[j] = LOOP_HZ[j]; return; }
+  if (single || performance.now() - (CZ.lastNote || 0) > 70) playNote(pitchFor(i), false);   // at most ~14 notes a second
+}
+
+function setPlaying(p) {
+  if (p && CZ.shown >= total()) { CZ.shown = 0; CZ.pos = 0; CZ.figure = []; }
+  CZ.playing = p; event(p ? "play" : "pause");
+  CZ.last = performance.now();
+  if (!p) stopVoice();
+  refreshText(); dirty = true;
+}
+function stepOnce() {
+  if (CZ.playing) setPlaying(false);
+  if (CZ.shown >= total()) { CZ.shown = -1; CZ.figure = []; }
+  CZ.shown++; CZ.pos = CZ.shown;
+  event("step", { i: CZ.shown });
+  sounded(CZ.shown, true);
+  refreshText(); dirty = true;
+}
+// Path speed: about 12 s for the path (4 .. 80 steps a second); the loop at the
+// end slows to 2.5 notes a second so it sounds like a figure.
+function rate(i) { return i >= CZ.path.length ? 2.5 : Math.max(4, Math.min(80, CZ.path.length / 12)); }
+
+function resize() {
+  const w = Math.max(200, Math.floor(document.getElementById("pathstage").clientWidth));
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  const fit = (canvas, c, h) => { canvas.style.height = h + "px"; canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); c.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  CZ.w = w; CZ.h = Math.floor(Math.min(w * 0.75, Math.max(220, innerHeight * 0.42)));
+  fit(cv, ctx, CZ.h);
+  CZ.ch = Math.floor(Math.min(w, Math.max(260, innerHeight * 0.55))); fit(coral, cctx, CZ.ch);
+  CZ.hh = Math.max(140, Math.floor(w * 0.36)); fit(chart, hctx, CZ.hh);
+  dirty = true; allDirty = true;
+}
+
+function drawPath() {
+  const W = CZ.w, H = CZ.h, ls = lineScale(), L = 10, R = 12, T = 46, B = 18;
+  ctx.clearRect(0, 0, W, H);
+  const tot = Math.max(1, total()), X = (i) => L + (W - L - R) * i / tot;
+  const Y = (lg) => H - B - (H - T - B) * lg / CZ.logPeak;
+  // faint grid at powers of ten (at most five lines)
+  const top = CZ.logPeak / Math.log2(10), every = Math.max(1, Math.ceil(top / 5));
+  ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#56627d"; ctx.strokeStyle = "rgba(61,74,99,0.45)"; ctx.lineWidth = lwFor(0.6);
+  for (let k = 0; k <= top; k += every) {
+    const y = Y(k * Math.log2(10)); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(W - R, y); ctx.stroke();
+    ctx.fillText(k <= 6 ? num(10 ** k) : "10" + supDigits(k), L + 2, y - 3);
+  }
+  const s = CZ.path.length - 1, upto = Math.min(CZ.shown, tot), lg = (i) => i <= s ? CZ.logs[i] : Math.log2(Number(valueAt(i)));
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = lwFor(2.2); ctx.beginPath();
+  for (let i = 0; i <= Math.min(upto, s); i++) { if (i) ctx.lineTo(X(i), Y(lg(i))); else ctx.moveTo(X(i), Y(lg(i))); }
+  ctx.stroke();
+  if (upto > s) {
+    ctx.strokeStyle = "#6be3c9"; ctx.lineWidth = lwFor(2.2); ctx.beginPath(); ctx.moveTo(X(s), Y(lg(s)));
+    for (let i = s + 1; i <= upto; i++) ctx.lineTo(X(i), Y(lg(i)));
+    ctx.stroke();
+  }
+  const k = CZ.e.cz_peak_step();
+  if (upto >= k && k > 0) {
+    ctx.fillStyle = "#ffd9b0"; const tx = num(CZ.peak), px = X(k), w = ctx.measureText(tx).width;
+    ctx.fillText(tx, Math.min(W - R - w, Math.max(L, px - w / 2)), Y(lg(k)) - 8);
+  }
+  if (CZ.e.cz_result() === 1 && upto >= s) {        // stopped: a warm cross where it ends
+    const x = X(s), y = Y(lg(s)), r = 6 * ls;
+    ctx.strokeStyle = "#ff8a6b"; ctx.lineWidth = lwFor(2.2); ctx.beginPath();
+    ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r); ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r); ctx.stroke();
+  }
+  const x = X(upto), y = Y(lg(upto));
+  ctx.fillStyle = "#fffbe8"; ctx.strokeStyle = upto > s ? "#6be3c9" : "#ffb36b"; ctx.lineWidth = lwFor(2);
+  ctx.beginPath(); ctx.arc(x, y, 5 * ls, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  CZ.lines = { path: lwFor(2.2), dot: 5 * ls };
+}
+
+// The coral: every path of 1 .. N, drawn backwards from 1 (Ada's rule, via cz_next32).
+const TURN_EVEN = 0.14, TURN_ODD = 0.3;
+function buildCoral(N) {
+  const e = CZ.e, nodes = new Map([[1, { x: 0, y: 0, a: -Math.PI / 2, d: 0 }]]), segs = [];
+  for (let n = 2; n <= N; n++) {
+    const stack = [];
+    let m = n;
+    while (!nodes.has(m)) { stack.push(m); m = e.cz_next32(m); if (m < 1) break; }
+    if (m < 1) continue;
+    for (let j = stack.length - 1; j >= 0; j--) {
+      const k = stack[j], p = nodes.get(e.cz_next32(k)), a = p.a + (k % 2 === 0 ? -TURN_EVEN : TURN_ODD);
+      const q = { x: p.x + Math.cos(a), y: p.y + Math.sin(a), a, d: p.d + 1 };
+      nodes.set(k, q); segs.push([p.x, p.y, q.x, q.y, q.d]);
+    }
+  }
+  return { nodes, segs };
+}
+function drawAll() {
+  const N = Number(nIn.value), W = CZ.w, H = CZ.ch, ls = lineScale();
+  if (!CZ.coral || CZ.coral.N !== N) { CZ.coral = buildCoral(N); CZ.coral.N = N; }
+  const { nodes, segs } = CZ.coral;
+  let x0 = 0, x1 = 0, y0 = 0, y1 = 0, dMax = 1;
+  for (const s of segs) { x0 = Math.min(x0, s[2]); x1 = Math.max(x1, s[2]); y0 = Math.min(y0, s[3]); y1 = Math.max(y1, s[3]); dMax = Math.max(dMax, s[4]); }
+  const pad = 12, sc = Math.min((W - 2 * pad) / Math.max(1, x1 - x0), (H - 2 * pad - 16) / Math.max(1, y1 - y0));
+  const ox = pad + (W - 2 * pad - sc * (x1 - x0)) / 2 - sc * x0, oy = pad + 16 + (H - 2 * pad - 16 - sc * (y1 - y0)) / 2 - sc * y0;
+  cctx.clearRect(0, 0, W, H); cctx.lineCap = "round";
+  const BUCKETS = 8, paths = Array.from({ length: BUCKETS }, () => new Path2D());
+  for (const s of segs) { const b = Math.min(BUCKETS - 1, Math.floor(s[4] / dMax * BUCKETS)); paths[b].moveTo(ox + sc * s[0], oy + sc * s[1]); paths[b].lineTo(ox + sc * s[2], oy + sc * s[3]); }
+  cctx.lineWidth = lwFor(1);
+  paths.forEach((p, b) => { const f = b / (BUCKETS - 1); cctx.strokeStyle = `rgba(${Math.round(107 + 52 * f)},${Math.round(227 - 48 * f)},${Math.round(201 + 16 * f)},0.85)`; cctx.stroke(p); });
+  CZ.coralNodes = nodes.size;
+  // the current start's path, when it is among 1 .. N
+  CZ.coralHighlight = false;
+  if (CZ.start <= BigInt(N) && CZ.e.cz_result() === 0) {
+    cctx.strokeStyle = "#ffb36b"; cctx.lineWidth = lwFor(2.2); cctx.lineJoin = "round"; cctx.beginPath();
+    CZ.path.forEach((v, i) => { const q = nodes.get(Number(v)); if (q) { if (i) cctx.lineTo(ox + sc * q.x, oy + sc * q.y); else cctx.moveTo(ox + sc * q.x, oy + sc * q.y); } });
+    cctx.stroke();
+    const q = nodes.get(Number(CZ.start));
+    if (q) { cctx.fillStyle = "#fffbe8"; cctx.beginPath(); cctx.arc(ox + sc * q.x, oy + sc * q.y, 4 * ls, 0, 2 * Math.PI); cctx.fill(); }
+    CZ.coralHighlight = true;
+  }
+  const r = nodes.get(1); cctx.fillStyle = "#6be3c9"; cctx.beginPath(); cctx.arc(ox + sc * r.x, oy + sc * r.y, 4 * ls, 0, 2 * Math.PI); cctx.fill();
+  // steps for every start 1 .. N
+  const HW = CZ.w, HH = CZ.hh, L = 8, Rr = 8, T = 24, Bt = 10;
+  if (!CZ.stepsN || CZ.stepsN.length !== N + 1) { CZ.stepsN = [0]; for (let n = 1; n <= N; n++) CZ.stepsN.push(CZ.e.cz_steps32(n)); }
+  const sMax = Math.max(1, ...CZ.stepsN);
+  hctx.clearRect(0, 0, HW, HH);
+  hctx.fillStyle = "rgba(159,179,217,0.9)";
+  const dot = Math.max(1.2 * ls, 2 / (devicePixelRatio || 1));
+  for (let n = 1; n <= N; n++) hctx.fillRect(L + (HW - L - Rr) * (n - 1) / Math.max(1, N - 1) - dot / 2, HH - Bt - (HH - T - Bt) * CZ.stepsN[n] / sMax - dot / 2, dot, dot);
+  hctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; hctx.fillStyle = "#56627d";
+  hctx.fillText(num(sMax), HW - Rr - hctx.measureText(num(sMax)).width, T - 6);
+  CZ.chartMax = sMax;
+  if (CZ.start <= BigInt(N)) {
+    const n = Number(CZ.start), x = L + (HW - L - Rr) * (n - 1) / Math.max(1, N - 1), y = HH - Bt - (HH - T - Bt) * CZ.stepsN[n] / sMax;
+    hctx.fillStyle = "#ffb36b"; hctx.beginPath(); hctx.arc(x, y, 4 * ls, 0, 2 * Math.PI); hctx.fill();
+  }
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!CZ.ready) return;
+  if (CZ.playing) {
+    const dt = Math.max(0, Math.min(0.1, (now - CZ.last) / 1000));
+    CZ.pos += dt * rate(Math.floor(CZ.pos) + 1);
+    const tot = total();
+    while (CZ.shown < Math.min(tot, Math.floor(CZ.pos))) { CZ.shown++; sounded(CZ.shown, false); }
+    if (CZ.shown >= tot) { CZ.playing = false; event("end", { steps: CZ.e.cz_steps() }); setTimeout(() => { if (!CZ.playing) stopVoice(true); }, 900); refreshText(); }
+    else refreshTag();
+    dirty = true;
+  }
+  CZ.last = now;
+  if (allDirty) { allDirty = false; drawAll(); }
+  if (!dirty) return;
+  dirty = false; countFrame();
+  drawPath();
+}
+
+startBox.addEventListener("change", () => { if (CZ.ready) applyStart(); });
+startBox.addEventListener("blur", () => { if (CZ.ready) applyStart(); });
+startBox.addEventListener("focus", () => startBox.select());
+startBox.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") { ev.preventDefault(); if (CZ.ready) applyStart(); startBox.blur(); }
+  else if (ev.key === "Escape") { startBox.value = ""; startBox.blur(); }
+});
+document.getElementById("random").addEventListener("click", () => {
+  if (!CZ.ready) return;
+  const v = BigInt(Math.max(2, Math.floor(Math.pow(10, 0.5 + Math.random() * 8.5))));   // 3 .. 10^9, spread over sizes
+  setStart(v, "random");
+});
+playBtn.addEventListener("click", () => setPlaying(!CZ.playing));
+stepBtn.addEventListener("click", stepOnce);
+nIn.addEventListener("input", () => { document.getElementById("nval").textContent = num(Number(nIn.value)); event("n", { n: Number(nIn.value) }); allDirty = true; });
+window.addEventListener("keydown", (ev) => {
+  if (!CZ.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" && ev.key === " ") return;
+  if (ev.key === " ") { ev.preventDefault(); setPlaying(!CZ.playing); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); stepOnce(); }
+});
+window.addEventListener("resize", resize);
+
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    CZ.e = instance.exports;
+    CZ.e.it_init();
+    CZ.ready = true;
+    resize();
+    setStart(27n, "default");          // reduced motion: shown whole, not played
+    event("ready", { abi: CZ.e.it_abi_version(), version: CZ.e.it_version_major() + "." + CZ.e.it_version_minor() + "." + CZ.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "collatz/index.html", 0);
+    document.getElementById("record").textContent = t("loadError") + " " + err;
+  }
+  CZ.last = performance.now();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

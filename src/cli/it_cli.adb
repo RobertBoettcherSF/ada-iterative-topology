@@ -1,6 +1,7 @@
 --  Native runner (not the core: Text_IO is fine here).
 --    it --version   version line
 --    it pi          Archimedes' table, human readable
+--    it collatz [n] steps, peak and record holder for some starts (or for n)
 --    it raw         the same numbers and traced views through Host_API,
 --                   compared line by line with tests/wasm_raw.js
 with Ada.Command_Line;   use Ada.Command_Line;
@@ -27,14 +28,22 @@ procedure It_Cli is
      (Img (PP_Chunk (K, Which, 0)) & "." & Pad5 (PP_Chunk (K, Which, 1))
       & Pad5 (PP_Chunk (K, Which, 2)) & Pad5 (PP_Chunk (K, Which, 3)));
 
+   function Pad6 (N : Integer) return String is
+      S : constant String := Img (N);
+   begin
+      return [1 .. 6 - S'Length => '0'] & S;
+   end Pad6;
+
+   Ignore : Integer;
+
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | epicycles | lissajous | raw");
+      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
 begin
-   if Argument_Count /= 1 then
+   if Argument_Count not in 1 .. 2 or else (Argument_Count = 2 and then Argument (1) /= "collatz") then
       Usage;
       return;
    end if;
@@ -102,6 +111,66 @@ begin
       end loop;
       LI_Set_Ratio (2);
       LI_Set_Detune (0);
+   elsif Argument (1) = "collatz" then
+      Put_Line ("Collatz: halve an even n, else 3n + 1, until 1 (64-bit; stops rather than overflow)");
+      Put_Line ("start                 steps  peak (at step)                       record below 10^digits");
+      declare
+         function Big (P2, P1, P0 : Integer) return String is
+           (if P2 > 0 then Img (P2) & Pad6 (P1) & Pad6 (P0) elsif P1 > 0 then Img (P1) & Pad6 (P0) else Img (P0));
+         procedure Show (P2, P1, P0 : Integer) is
+         begin
+            if CZ_Set_Start (P2, P1, P0) /= 0 then
+               Put_Line ("refused: starts are 1 .. " & Big (CZ_Max_Start (2), CZ_Max_Start (1), CZ_Max_Start (0)));
+               Set_Exit_Status (Failure);
+               return;
+            end if;
+            declare
+               S : constant String := Big (CZ_Start (2), CZ_Start (1), CZ_Start (0));
+               P : constant String := Big (CZ_Peak (2), CZ_Peak (1), CZ_Peak (0)) & " (" & Img (CZ_Peak_Step) & ")";
+               R : constant String := Big (CZ_Record_Start (2), CZ_Record_Start (1), CZ_Record_Start (0))
+                 & " (" & Img (CZ_Record_Steps) & " steps)" & (if CZ_Is_Record = 1 then ", a record itself" else "");
+            begin
+               if CZ_Result = 0 then
+                  Put_Line (S & [1 .. Integer'Max (1, 22 - S'Length) => ' '] & Img (CZ_Steps)
+                            & [1 .. 7 - Img (CZ_Steps)'Length => ' '] & P
+                            & [1 .. Integer'Max (1, 37 - P'Length) => ' '] & R);
+               else
+                  Put_Line (S & [1 .. Integer'Max (1, 22 - S'Length) => ' '] & "stopped at step " & Img (CZ_Steps)
+                            & (if CZ_Result = 1 then ": the next 3n + 1 would need more than 64 bits"
+                               else ": step limit reached"));
+               end if;
+            end;
+         end Show;
+      begin
+         if Argument_Count = 2 then
+            declare
+               A : constant String := Argument (2);
+               V : Long_Long_Integer := 0;
+            begin
+               if A'Length = 0 or else A'Length > 15 or else (for some C of A => C not in '0' .. '9') then
+                  Put_Line ("refused: give a whole number 1 .. 999999999999999");
+                  Set_Exit_Status (Failure);
+                  return;
+               end if;
+               for C of A loop
+                  V := V * 10 + Long_Long_Integer (Character'Pos (C) - Character'Pos ('0'));
+               end loop;
+               Show (Integer (V / 10 ** 12), Integer (V / 10 ** 6 mod 10 ** 6), Integer (V mod 10 ** 6));
+            end;
+         else
+            Show (0, 0, 1);
+            Show (0, 0, 27);
+            Show (0, 0, 97);
+            Show (0, 0, 871);
+            Show (0, 0, 837_799);
+            Show (0, 63, 728_127);
+            Show (0, 8_528, 817_511);
+            Show (0, 12_327, 829_503);
+            Show (942, 488_749, 153_153);
+            Show (999, 999_999, 999_999);
+         end if;
+         Ignore := CZ_Set_Start (0, 0, 27);
+      end;
    elsif Argument (1) = "raw" then
       Raw_Report.Print;
    else

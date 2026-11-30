@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.3.1
+# ada-iterative-topology — design 0.4
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -84,8 +84,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 1. Skeleton + Polygon_Pi + touch page (v0.1) — landed, see section 10.
 2. Fourier epicycles — landed as v0.2, see section 10b.
 3. Lissajous curves — landed as v0.3, see section 10c.
-4. Collatz: `Unsigned_64` orbits with an overflow precondition, steps, peak, 4-2-1 detection;
-   27 → 111 steps, peak 9,232; stopping-time chart, tap a bar for its orbit. v0.4.
+4. The Collatz loop — landed as v0.4, see section 10d.
 5. Mandelbrot: escape time into a fixed buffer, pinch zoom and pan, honest depth limit. v0.5.
 6. Riemann sphere: plane ↔ sphere, Mandelbrot per sphere vertex, drag to rotate, zoom-out animation. v0.6.
 7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
@@ -270,27 +269,58 @@ keypad (`inputmode`), and since the decimal keypad has no minus key, a ± button
 box flips the sign; 16 px text so Safari does not zoom in on focus. Digits typed in a box do not
 trigger the 1–6 ratio keys. Nothing else changed.
 
-## 11. Planned package specs (items 4–8)
+## 10d. Item 4 as landed (v0.4, Go "OK" 13:40, 2026-11-30)
+
+**Background.** Halve an even number, send an odd n to 3n + 1, repeat. The Collatz conjecture says
+every start reaches 1 (then 4, 2, 1 for ever); computers have checked every start up to 2⁷¹ ≈
+2.36 · 10²¹, but it is unproved (Wikipedia, [Collatz conjecture](https://en.wikipedia.org/wiki/Collatz_conjecture);
+paraphrased). **This page illustrates the conjecture for chosen starts; it proves nothing.**
+
+**Kernel** (`Collatz`, Pure, no heap). Values are `Unsigned_64` (as section 4 planned), so a
+run goes as high as 2⁶⁴ − 1. `Next` has the precondition `Can_Step`: n even, or n ≤ Limit =
+(2⁶⁴ − 2) / 3, so 3n + 1 never wraps round; its postcondition states the rule. `Trace` fills a
+fixed path (at most 3,000 steps; every start ≤ 999,999,999,999,999 known to reach 1 needs at
+most 1,862) and ends with `Reached_One`, `Overflow` (the next 3n + 1 would not fit; the page says
+so and shows the path so far, never a wrapped value) or `Gave_Up` (step limit). Its postcondition
+says each value is `Next` of the one before, 1 appears only at the end, and the peak and its step
+are right. `Digits_Of`, a powers-of-ten table (AdaWebPack has no 64-bit `**`), and the 116 delay
+records below 10¹⁵ (OEIS A006877 / A006878: starts needing more steps than every smaller one)
+give "the record holder for its size", the start below 10^digits with the most steps.
+
+**Tests** (native, contracts on): 27 → 111 steps, peak 9,232 at step 77, ending 4, 2, 1; 1 → 0
+steps; 2, 3, 7, 97, 871, 837,799, 63,728,127, 8,528,817,511 (peak 1.8 · 10¹⁹, still fits),
+942,488,749,153,153 (1,862 steps) and the largest start 999,999,999,999,999 (567 steps) with
+their known counts and peaks; 12,327,829,503 stops at step 201 with `Overflow`, and so do the
+10 record starts whose paths pass 2⁶⁴ (for example 7,887,663,552,367, the record below 10¹³:
+the page shows it from the table but cannot trace it); the other 106 records match their OEIS
+step counts; a brute-force scan below 10⁶ finds exactly the table's 44 records. Native and wasm
+print the same paths, peaks and checksums (`tests/determinism.sh`, now 203 lines).
+
+**Interface** (ABI 6). Big numbers cross the integer-only interface as three base-10⁶ parts
+(units, millions, millions of millions): `cz_set_start (p2, p1, p0)` (0 done, −1 refused, state
+kept), `cz_start`, `cz_max_start`, `cz_result`, `cz_steps`, `cz_value (i, part)`, `cz_peak`,
+`cz_peak_step`, `cz_digits`, `cz_record_start`, `cz_record_steps`, `cz_is_record`; for the coral
+and the chart `cz_next32` and `cz_steps32` on starts below 2³¹. The page rebuilds values with
+`BigInt`, so nothing passes through a rounded double.
+
+**Page** `docs/collatz/`: a Start box (typed as in v0.3.1: Enter or blur; spaces, commas and dots
+ignored; `1e15` understood; clamped to 1 … 999,999,999,999,999; no digits keeps the start; the
+iPhone numeric keypad) and Random (3 … 10⁹, spread over sizes). The path plays as a bouncing line
+(log scale, so a peak of 10¹⁹ and the final 4, 2, 1 both show), then the 4, 2, 1 loop once more
+in teal; Step and Play; the readout gives steps to 1, the peak and its step, and the record line.
+"All starts from 1 to N" (N 10 … 5,000): the coral, every path drawn backwards from 1 turning
+0.14 rad left on an even step and 0.3 rad right on an odd one (geometry in JavaScript, the rule
+from Ada), the current start in orange; and a dot chart of steps for every start. Sound only after
+"Tap for sound": one sine voice, peak 0.008, each step a note whose pitch follows log₂ n
+(pentatonic, two octaves from G3 up to the path's peak, at most about 14 notes a second, short
+glides), and the loop at the end as G4, E4, C4, slower and softer; then a 1.2 s fade. Reduced
+motion: nothing plays, the whole path is shown.
+
+## 11. Planned package specs (items 5–8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Interfaces; use Interfaces;
-package Collatz is
-   Limit : constant Unsigned_64 := (Unsigned_64'Last - 1) / 3;
-   subtype Value is Unsigned_64 range 1 .. Unsigned_64'Last;
-   function Next (N : Value) return Value
-     with Pre => N mod 2 = 0 or else N <= Limit,
-          Post => (if N mod 2 = 0 then Next'Result = N / 2 else Next'Result = 3 * N + 1);
-   type Orbit_Stats is record Steps : Natural; Peak : Value; Overflowed : Boolean; end record;
-   function Stats (Start : Value; Max_Steps : Positive) return Orbit_Stats
-     with Post => Stats'Result.Peak >= Start;                 -- smoke: Stats (27, ...) = (111, 9_232, False)
-   function In_Trivial_Cycle (N : Value) return Boolean is (N in 1 | 2 | 4);
-   Max_Start : constant := 100_000;
-   type Stopping_Times is array (1 .. Max_Start) of Natural;
-   procedure Fill_Stopping_Times (T : out Stopping_Times);
-end Collatz;
-
 with Real_Math; use Real_Math; with Interfaces; use Interfaces;
 package Mandelbrot is
    Max_W : constant := 1_024;  Max_H : constant := 1_024;

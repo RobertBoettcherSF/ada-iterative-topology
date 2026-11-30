@@ -5,6 +5,7 @@ with Polygon_View;       use Polygon_View;
 with Pi_Sound;
 with Epicycles;
 with Lissajous;
+with Collatz;
 with Real_Math;          use Real_Math;
 
 package body Host_API is
@@ -47,7 +48,10 @@ package body Host_API is
    end record;
    Li : Lissajous_State;
 
-   function ABI_Version return Integer is (5);
+   --  Collatz page state (v0.4).
+   Cz : Collatz.Orbit;
+
+   function ABI_Version return Integer is (6);
    function Version_Major return Integer is (Iterative_Topology.Version_Major);
    function Version_Minor return Integer is (Iterative_Topology.Version_Minor);
    function Version_Patch return Integer is (Iterative_Topology.Version_Patch);
@@ -71,6 +75,7 @@ package body Host_API is
       Ep.Zoom := 0;
       Ep.Chain := [others => (0.0, 0.0)];
       Li := (Index => 2, Phase => 90, Detune => 0, Wd => 390, Ht => 390);
+      Collatz.Trace (27, Cz);
       Ready := True;
    end Init;
 
@@ -501,5 +506,69 @@ package body Host_API is
    function LI_Tone_Mhz (Which : Integer) return Integer is
      (if Ready and then Which in Lissajous.Which_Tone
       then Lissajous.Tone_Millihertz (Lissajous.Ratios (Li.Index), Li.Detune, Which) else -1);
+
+   --  Collatz (v0.4)
+   Base : constant Unsigned_64 := 1_000_000;
+
+   function Part_Of (V : Unsigned_64; Part : Integer) return Integer is
+     (case Part is
+         when 0      => Integer (V mod Base),
+         when 1      => Integer ((V / Base) mod Base),
+         when 2      => Integer (V / (Base * Base)),      --  at most 18_446_744
+         when others => -1);
+
+   function CZ_Set_Start (P2, P1, P0 : Integer) return Integer is
+   begin
+      if not Ready or else P2 not in 0 .. 999_999 or else P1 not in 0 .. 999_999 or else P0 not in 0 .. 999_999 then
+         return -1;
+      end if;
+      declare
+         V : constant Unsigned_64 :=
+           (Unsigned_64 (P2) * Base + Unsigned_64 (P1)) * Base + Unsigned_64 (P0);
+      begin
+         if V not in Collatz.Start_Value then
+            return -1;
+         end if;
+         Collatz.Trace (V, Cz);
+         return 0;
+      end;
+   end CZ_Set_Start;
+
+   function CZ_Start (Part : Integer) return Integer is (if Ready then Part_Of (Cz.Start, Part) else -1);
+   function CZ_Max_Start (Part : Integer) return Integer is (Part_Of (Collatz.Max_Start, Part));
+   function CZ_Result return Integer is (if Ready then Collatz.Outcome'Pos (Cz.Result) else -1);
+   function CZ_Steps return Integer is (if Ready then Cz.Steps else -1);
+
+   function CZ_Value (I, Part : Integer) return Integer is
+     (if Ready and then I in 0 .. Cz.Steps then Part_Of (Cz.Path (I), Part) else -1);
+
+   function CZ_Peak (Part : Integer) return Integer is (if Ready then Part_Of (Cz.Peak, Part) else -1);
+   function CZ_Peak_Step return Integer is (if Ready then Cz.Peak_Step else -1);
+   function CZ_Digits return Integer is (if Ready then Collatz.Digits_Of (Cz.Start) else -1);
+
+   function CZ_Record_Start (Part : Integer) return Integer is
+     (if Ready then Part_Of (Collatz.Records (Collatz.Record_Below (Collatz.Digits_Of (Cz.Start))).Start, Part)
+      else -1);
+
+   function CZ_Record_Steps return Integer is
+     (if Ready then Collatz.Records (Collatz.Record_Below (Collatz.Digits_Of (Cz.Start))).Steps else -1);
+
+   function CZ_Is_Record return Integer is
+     (if Ready and then Collatz.Is_Record (Cz.Start) then 1 elsif Ready then 0 else -1);
+
+   function CZ_Next32 (N : Integer) return Integer is
+   begin
+      if N < 1 then
+         return -1;
+      end if;
+      declare
+         V : constant Unsigned_64 := Collatz.Next (Unsigned_64 (N));   --  3n + 1 < 2^33: always fits
+      begin
+         return (if V <= Unsigned_64 (Integer'Last) then Integer (V) else -1);
+      end;
+   end CZ_Next32;
+
+   function CZ_Steps32 (N : Integer) return Integer is
+     (if N >= 1 then Collatz.Steps_Of (Unsigned_64 (N)) else -1);
 
 end Host_API;

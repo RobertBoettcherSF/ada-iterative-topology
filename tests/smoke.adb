@@ -10,6 +10,7 @@ with Host_API;     use Host_API;
 with Pi_Sound;     use Pi_Sound;
 with Epicycles;
 with Lissajous;
+with Collatz;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -141,8 +142,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 5 and then Version_Major = 0 and then Version_Minor = 3
-          and then Version_Patch = 1, "versions 0.3.1, ABI 5");
+   Check (ABI_Version = 6 and then Version_Major = 0 and then Version_Minor = 4
+          and then Version_Patch = 0, "versions 0.4, ABI 6");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -348,6 +349,111 @@ begin
    LI_Set_Ratio (-1);
    Check (LI_Detune = 25 and then LI_Phase = 90 and then LI_Ratio = 2, "li setters reject out-of-range values");
    LI_Set_Detune (0);
+
+   --  Collatz (v0.4)
+   declare
+      use Collatz;
+      O : Orbit;
+      type Known is record
+         Start : Start_Value;
+         Steps : Step_Count;
+         Peak  : Value;
+      end record;
+      type Known_List is array (Positive range <>) of Known;
+      Table : constant Known_List :=
+        [(1, 0, 1), (2, 1, 2), (3, 7, 16), (7, 16, 52), (27, 111, 9_232), (97, 118, 9_232), (871, 178, 190_996),
+         (837_799, 524, 2_974_984_576), (63_728_127, 949, 966_616_035_460),
+         (8_528_817_511, 726, 18_144_594_937_356_598_024),
+         (999_999_999_999_999, 567, 1_477_891_880_035_400_392),
+         (942_488_749_153_153, 1_862, 1)];
+      --  Starts in the record table whose path passes an odd n > Limit:
+      --  their 3n + 1 needs more than 64 bits, so the run stops there.
+      Too_Big : constant array (Positive range <>) of Start_Value :=
+        [2_081_751_768_559, 2_775_669_024_745, 3_700_892_032_993, 3_743_559_068_799, 7_487_118_137_598,
+         7_887_663_552_367, 10_516_884_736_489, 14_022_512_981_985, 26_262_557_464_201, 27_667_550_250_351];
+      Best  : Integer := -1;
+      Count : Natural := 0;
+      Same  : Boolean := True;
+      Steps_Ok : Boolean := True;
+   begin
+      Check (Next (27) = 82 and then Next (82) = 41 and then Next (Limit - 1) = 3 * (Limit - 1) + 1
+             and then not Can_Step (Limit + 1) and then Can_Step (Limit + 2), "Next and the 64-bit limit");
+      Trace (27, O);
+      Check (O.Result = Reached_One and then O.Steps = 111 and then O.Peak = 9_232 and then O.Peak_Step = 77
+             and then O.Path (O.Steps - 2) = 4 and then O.Path (O.Steps - 1) = 2 and then O.Path (O.Steps) = 1,
+             "27: 111 steps, peak 9,232 at step 77, ends 4, 2, 1");
+      Trace (1, O);
+      Check (O.Result = Reached_One and then O.Steps = 0 and then O.Peak = 1, "1: already there (0 steps)");
+      for K of Table loop
+         if K.Steps /= Max_Steps then
+            Trace (K.Start, O);
+            Check (O.Result = Reached_One and then O.Steps = K.Steps and then (K.Peak = 1 or else O.Peak = K.Peak)
+                   and then Steps_Of (K.Start) = K.Steps,
+                   Unsigned_64'Image (K.Start) & ":" & K.Steps'Image & " steps, peak" & Unsigned_64'Image (O.Peak));
+         end if;
+      end loop;
+      Trace (1_410_123_943, O);
+      Check (O.Result = Reached_One and then O.Peak = 7_125_885_122_794_452_160,
+             "1,410,123,943 climbs to 7.1e18 and still fits in 64 bits");
+      Trace (12_327_829_503, O);
+      Check (O.Result = Overflow and then O.Steps = 201 and then O.Path (201) = 6_907_466_304_801_683_909
+             and then O.Path (201) > Limit and then Steps_Of (12_327_829_503) = -1,
+             "12,327,829,503 stops at step 201: 3n + 1 would need more than 64 bits");
+      for S of Too_Big loop
+         Trace (S, O);
+         Same := Same and then O.Result = Overflow and then Steps_Of (S) = -1;
+      end loop;
+      Check (Same, "the 10 record starts whose path exceeds 64 bits stop with Overflow, never a wrong count");
+      for R of Records loop
+         if not (for some S of Too_Big => S = R.Start) then
+            Steps_Ok := Steps_Ok and then Steps_Of (R.Start) = R.Steps;
+            Count := Count + 1;
+         end if;
+      end loop;
+      Check (Steps_Ok and then Count = 106, "the other 106 record starts take exactly their OEIS step counts");
+      --  Brute force: below 10^6 the delay records are exactly the table's.
+      Same := True;
+      Count := 0;
+      for N in Unsigned_64 range 1 .. 1_000_000 loop
+         declare
+            S : constant Integer := Steps_Of (N);
+         begin
+            if S > Best then
+               Best := S;
+               Count := Count + 1;
+               Same := Same and then Records (Count).Start = N and then Records (Count).Steps = S and then Is_Record (N);
+            elsif Is_Record (N) then
+               Same := False;
+            end if;
+         end;
+      end loop;
+      Check (Same and then Count = 44 and then Records (45).Start > 1_000_000, "delay records below 10^6 match a brute-force scan (44)");
+      Check (Digits_Of (1) = 1 and then Digits_Of (9) = 1 and then Digits_Of (10) = 2 and then Digits_Of (Max_Start) = 15, "Digits_Of");
+      Check (Records (Record_Below (2)).Start = 97 and then Records (Record_Below (6)).Start = 837_799
+             and then Records (Record_Below (15)) = (942_488_749_153_153, 1_862), "record holder for each size");
+      Trace (Max_Start, O);
+      Check (O.Steps = 567 and then O.Result = Reached_One, "the largest allowed start, 999,999,999,999,999: 567 steps");
+   end;
+
+   --  Host_API Collatz
+   Check (CZ_Start (0) = 27 and then CZ_Steps = 111 and then CZ_Result = 0 and then CZ_Peak (0) = 9_232
+          and then CZ_Peak_Step = 77, "cz defaults: 27");
+   Check (CZ_Digits = 2 and then CZ_Record_Start (0) = 97 and then CZ_Record_Steps = 118 and then CZ_Is_Record = 1,
+          "cz record: 27 is one, 97 holds the record below 100");
+   Check (CZ_Value (111, 0) = 1 and then CZ_Value (112, 0) = -1 and then CZ_Value (0, 3) = -1, "cz_value bounds");
+   Check (CZ_Set_Start (999, 999_999, 999_999) = 0 and then CZ_Start (2) = 999 and then CZ_Start (1) = 999_999
+          and then CZ_Steps = 567 and then CZ_Peak (2) = 1_477_891 and then CZ_Peak (1) = 880_035 and then CZ_Peak (0) = 400_392,
+          "cz parts carry 999,999,999,999,999 and its peak 1,477,891,880,035,400,392");
+   Check (CZ_Set_Start (1_000, 0, 0) = -1 and then CZ_Set_Start (0, 0, 0) = -1 and then CZ_Set_Start (0, 0, 1_000_000) = -1
+          and then CZ_Set_Start (0, -1, 5) = -1 and then CZ_Start (2) = 999, "cz_set_start refuses out-of-range starts, keeps the last");
+   Check (CZ_Set_Start (0, 12_327, 829_503) = 0 and then CZ_Result = 1 and then CZ_Steps = 201
+          and then CZ_Value (201, 2) = 6_907_466 and then CZ_Value (201, 1) = 304_801 and then CZ_Value (201, 0) = 683_909,
+          "cz overflow: stops at step 201");
+   Check (CZ_Max_Start (2) = 999 and then CZ_Max_Start (0) = 999_999, "cz_max_start");
+   Check (CZ_Next32 (27) = 82 and then CZ_Next32 (82) = 41 and then CZ_Next32 (0) = -1
+          and then CZ_Next32 (Integer'Last) = -1 and then CZ_Next32 (1_000_000_000) = 500_000_000, "cz_next32");
+   Check (CZ_Steps32 (27) = 111 and then CZ_Steps32 (1) = 0 and then CZ_Steps32 (0) = -1, "cz_steps32");
+   Check (CZ_Set_Start (0, 0, 27) = 0 and then CZ_Steps = 111, "cz back to 27");
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

@@ -67,6 +67,14 @@ package body Raw_Report is
    Times           : constant Level_List := [0, 123_457, 500_000, 876_543];
    Detunes         : constant Level_List := [0, -37, 100];
    Phases          : constant Level_List := [0, 45, 90, 180];
+   type Parts is array (1 .. 3) of Integer;     --  millions of millions, millions, units
+   type Parts_List is array (Positive range <>) of Parts;
+   Collatz_Starts  : constant Parts_List :=
+     [[0, 0, 1], [0, 0, 2], [0, 0, 27], [0, 0, 97], [0, 0, 871], [0, 0, 837_799],
+      [0, 63, 728_127], [0, 1_410, 123_943], [0, 8_528, 817_511], [0, 12_327, 829_503],
+      [7, 887_663, 552_367], [942, 488_749, 153_153], [999, 999_999, 999_999],
+      [1_000, 0, 0], [0, 0, 0], [0, 0, 1_000_000]];
+   Ignore          : Integer;
 
    procedure Print is
    begin
@@ -161,6 +169,39 @@ package body Raw_Report is
       LI_Set_Ratio (2);
       LI_Set_Detune (0);
       LI_Set_Phase (90);
+      --  Collatz (v0.4): whole paths for chosen starts, then small starts.
+      for S of Collatz_Starts loop
+         declare
+            Ok  : constant Integer := CZ_Set_Start (S (1), S (2), S (3));
+            Sum : Long_Long_Integer := 0;
+         begin
+            for I in 0 .. CZ_Steps loop
+               Sum := Sum + Long_Long_Integer (CZ_Value (I, 0)) * Long_Long_Integer (I + 1)
+                          + Long_Long_Integer (CZ_Value (I, 1)) * Long_Long_Integer (I + 2)
+                          + Long_Long_Integer (CZ_Value (I, 2)) * Long_Long_Integer (I + 3);
+            end loop;
+            Put_Line ("cz start " & Img (S (1)) & " " & Img (S (2)) & " " & Img (S (3)) & " set " & Img (Ok)
+                      & " now " & Img (CZ_Start (2)) & " " & Img (CZ_Start (1)) & " " & Img (CZ_Start (0))
+                      & " result " & Img (CZ_Result) & " steps " & Img (CZ_Steps)
+                      & " peak " & Img (CZ_Peak (2)) & " " & Img (CZ_Peak (1)) & " " & Img (CZ_Peak (0))
+                      & " at " & Img (CZ_Peak_Step) & " digits " & Img (CZ_Digits)
+                      & " record " & Img (CZ_Record_Start (2)) & " " & Img (CZ_Record_Start (1)) & " "
+                      & Img (CZ_Record_Start (0)) & " " & Img (CZ_Record_Steps) & " is " & Img (CZ_Is_Record)
+                      & " sum " & LImg (Sum));
+         end;
+      end loop;
+      declare
+         Steps_Sum, Next_Sum : Long_Long_Integer := 0;
+      begin
+         for N in 0 .. 10_000 loop
+            Steps_Sum := Steps_Sum + Long_Long_Integer (CZ_Steps32 (N)) * Long_Long_Integer (N + 1);
+            Next_Sum := Next_Sum + Long_Long_Integer (CZ_Next32 (N)) * Long_Long_Integer (N + 1);
+         end loop;
+         Put_Line ("cz small steps " & LImg (Steps_Sum) & " next " & LImg (Next_Sum)
+                   & " edge " & Img (CZ_Next32 (715_827_882)) & " " & Img (CZ_Next32 (715_827_883))
+                   & " " & Img (CZ_Next32 (Integer'Last)) & " " & Img (CZ_Steps32 (Integer'Last)));
+      end;
+      Ignore := CZ_Set_Start (0, 0, 27);
    end Print;
 
 end Raw_Report;

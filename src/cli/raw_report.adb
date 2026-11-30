@@ -75,6 +75,7 @@ package body Raw_Report is
       [7, 887_663, 552_367], [942, 488_749, 153_153], [999, 999_999, 999_999],
       [1_000, 0, 0], [0, 0, 0], [0, 0, 1_000_000]];
    Ignore          : Integer;
+   Pass_Steps      : constant Level_List := [8, 4, 2, 1];
 
    procedure Print is
    begin
@@ -202,6 +203,62 @@ package body Raw_Report is
                    & " " & Img (CZ_Next32 (Integer'Last)) & " " & Img (CZ_Steps32 (Integer'Last)));
       end;
       Ignore := CZ_Set_Start (0, 0, 27);
+      --  Mandelbrot (v0.5): small renders (in passes) of several views, orbits, loops.
+      MD_Set_Size (64, 48);
+      for View in 0 .. 5 loop
+         case View is
+            when 0 => MD_Home;
+            when 1 .. 3 => MD_Preset (View - 1);
+            when 4 => MD_Preset (2); MD_Zoom_At (16 * 40, 16 * 20, 160); MD_Zoom_At (16 * 30, 16 * 25, 160);
+            when others => MD_Home; MD_Pan (-337, 211); MD_Zoom_At (16 * 10, 16 * 7, 37);
+         end case;
+         declare
+            Iters : constant Integer := MD_Begin;
+            Count : Integer := 0;
+            Sum   : Long_Long_Integer := 0;
+         begin
+            for Step of Pass_Steps loop
+               Count := Count + MD_Render (0, 48, Step, (if Step = 8 then 0 else 1));
+            end loop;
+            for I in 0 .. 64 * 48 - 1 loop
+               Sum := Sum + Long_Long_Integer (MD_Pixel (I)) * Long_Long_Integer (I + 1);
+            end loop;
+            MD_Pick (16 * 21 + 5, 16 * 17 + 3);
+            declare
+               Orbit_Sum : Long_Long_Integer := 0;
+            begin
+               for I in 0 .. MD_Orbit_Len - 1 loop
+                  Orbit_Sum := Orbit_Sum + Long_Long_Integer (MD_Orbit_Point (I, 0)) * Long_Long_Integer (I + 1)
+                               + Long_Long_Integer (MD_Orbit_Point (I, 1)) * Long_Long_Integer (I + 2)
+                               + Long_Long_Integer (MD_Orbit_Note (I));
+               end loop;
+               Put_Line ("md view " & Img (View) & " zoom " & Img (MD_Zoom) & " iters " & Img (Iters)
+                         & " pixels " & Img (Count) & " sum " & LImg (Sum)
+                         & " centre " & Img (MD_Coord (0, 3)) & ":" & Img (MD_Coord (0, 2)) & "." & Img (MD_Coord (0, 1)) & "." & Img (MD_Coord (0, 0))
+                         & " " & Img (MD_Coord (1, 3)) & ":" & Img (MD_Coord (1, 2)) & "." & Img (MD_Coord (1, 1)) & "." & Img (MD_Coord (1, 0))
+                         & " pixel " & Img (MD_Pixel_Size (0)) & "e" & Img (MD_Pixel_Size (1))
+                         & " preview " & Img (MD_Preview (0)) & " " & Img (MD_Preview (1)) & " " & Img (MD_Preview (2))
+                         & " pick " & Img (MD_Coord (2, 3)) & ":" & Img (MD_Coord (2, 2)) & "." & Img (MD_Coord (2, 1)) & "." & Img (MD_Coord (2, 0))
+                         & " orbit " & Img (MD_Orbit_Len) & " esc " & Img (MD_Orbit_Escaped) & " period " & Img (MD_Period)
+                         & " osum " & LImg (Orbit_Sum));
+            end;
+         end;
+      end loop;
+      JL_Set_Size (48, 48);
+      declare
+         Sum : Long_Long_Integer := 0;
+      begin
+         Ignore := JL_Begin;
+         for Step of Pass_Steps loop
+            Ignore := JL_Render (0, 48, Step, (if Step = 8 then 0 else 1));
+         end loop;
+         for I in 0 .. 48 * 48 - 1 loop
+            Sum := Sum + Long_Long_Integer (JL_Pixel (I)) * Long_Long_Integer (I + 1);
+         end loop;
+         Put_Line ("jl last pick sum " & LImg (Sum));
+      end;
+      MD_Home;
+      MD_Set_Size (390, 390);
    end Print;
 
 end Raw_Report;

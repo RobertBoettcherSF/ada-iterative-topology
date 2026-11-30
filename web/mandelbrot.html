@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="The Mandelbrot set: z to z squared plus c, pixel by pixel, with pinch zoom, orbits and Julia sets. Plain Ada in WebAssembly, step 5 of The Point at Infinity.">
+<title>5 · The Mandelbrot set — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
+@media (max-width: 520px) { .presets { grid-template-columns: repeat(2, 1fr); } }
+.presets button { padding: 0 6px; }
+.views { display: flex; gap: 8px; }
+.stage { position: relative; flex: 1 1 0; min-width: 0; background: #000; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+.stage canvas { display: block; width: 100%; }
+#img { position: absolute; inset: 0; }
+#cv { position: relative; touch-action: none; cursor: crosshair; }
+#jstage { display: none; }
+.views.julia #jstage { display: block; }
+@media (max-width: 899px) { .views.julia #mstage { display: none; } }
+.tag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: #c9d4ee; pointer-events: none; font-family: ui-monospace, Menlo, Consolas, monospace; text-shadow: 0 0 3px #000; }
+.ltag { position: absolute; top: 6px; left: 8px; font-size: .8rem; color: #c9d4ee; pointer-events: none; text-shadow: 0 0 3px #000; }
+.row { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+#julia[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout p { margin: 4px 0; }
+.readout .v { font-weight: 700; color: var(--ok); }
+.readout .v.out { color: var(--warm); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="presets" id="presets">
+    <button id="home" type="button" data-t="home0"></button>
+    <button type="button" data-preset="0" data-t="p0"></button>
+    <button type="button" data-preset="1" data-t="p1"></button>
+    <button type="button" data-preset="2" data-t="p2"></button>
+  </div>
+  <div class="views" id="views">
+    <div class="stage" id="mstage">
+      <canvas id="img" aria-hidden="true"></canvas>
+      <canvas id="cv" aria-label="Mandelbrot set"></canvas>
+      <div class="tag" id="tag"></div>
+    </div>
+    <div class="stage" id="jstage">
+      <canvas id="jv" aria-label="Julia set"></canvas>
+      <div class="ltag" id="jtag"></div>
+    </div>
+  </div>
+  <div class="row"><button id="julia" type="button" aria-pressed="false"></button></div>
+  <div class="readout" aria-live="polite">
+    <p class="mono" id="where"></p>
+    <p id="pick"></p>
+    <p class="note" id="depth"></p>
+  </div>
+  <p class="note" data-t="howTo"></p>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const PAGE = { id: "mandelbrot", path: "mandelbrot/", strings: {
+  "en-GB": {
+    title: "5 · The Mandelbrot set",
+    lead: "Take a point c, start at z = 0 and repeat z → z² + c. If z stays near 0 for ever, c is in the set (black); if it flies off, the colour says how fast. Zoom in: the edge never gets simpler.",
+    home0: "⌂ Home", p0: "Seahorse Valley", p1: "Elephant Valley", p2: "Mini-brot",
+    julia: "Julia set", juliaOff: "Back to Mandelbrot",
+    where: "Centre {c} · zoom ×{z} · up to {i} iterations",
+    tapHint: "Tap a point to see its orbit.",
+    inside: "c = {c}: inside. Its orbit settles into a loop of {p} points.", insideOne: "c = {c}: inside. Its orbit settles on one point.",
+    bounded: "c = {c}: inside, as far as we can tell: the orbit stays near 0 for {n} steps without a short loop.",
+    outside: "c = {c}: outside. Its orbit leaves |z| ≤ 2 after {n} steps and flies away.",
+    deepest: "Deepest zoom: here a pixel is {p} wide, a few units in the last place of a 64-bit number, so the picture would turn blocky beyond this.",
+    rendering: "rendering…", juliaOf: "Julia set of c = {c}",
+    howTo: "Drag to move, pinch or scroll to zoom, double-tap to zoom in at a spot. A single tap shows the orbit of that point.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>For each pixel the Ada core takes c = x + iy and repeats <code>z → z² + c</code> from z = 0 in 64-bit floating point (only + − × ÷, so the browser and the native program give the same numbers; a test compares them). The colour is the escape time, the first n with |z| > 2 (after that z must fly away). Points still near 0 after the limit are drawn black; the limit rises from 200 as you zoom. The big cardioid and the disc at −1 are recognised by formula and skipped.</p><p>The picture is drawn in four passes, every 8th pixel, then 4th, 2nd and all, a few rows per frame, so the page stays smooth. While you drag or pinch, the last picture is moved and stretched; the new one follows when you stop.</p><p>Inside points have orbits that settle into a loop; Ada finds the loop after 5,000 steps (period up to 64). A Julia set fixes c and colours each starting point z₀ instead. After “Tap for sound” the orbit plays as quiet notes: the pitch follows the real part of z, so an inside orbit ends in a repeating figure and an outside one drifts off.</p>",
+    credit: "Step 5 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Mandelbrot_set\">Mandelbrot set</a> and <a href=\"https://en.wikipedia.org/wiki/Julia_set\">Julia set</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "5 · Die Mandelbrot-Menge",
+    lead: "Nimm einen Punkt c, beginne bei z = 0 und wiederhole z → z² + c. Bleibt z für immer nahe 0, gehört c zur Menge (schwarz); fliegt es davon, zeigt die Farbe, wie schnell. Zoome hinein: Der Rand wird nie einfacher.",
+    home0: "⌂ Start", p0: "Seepferdchental", p1: "Elefantental", p2: "Mini-Mandelbrot",
+    julia: "Julia-Menge", juliaOff: "Zurück zu Mandelbrot",
+    where: "Mitte {c} · Zoom ×{z} · bis zu {i} Iterationen",
+    tapHint: "Tippe auf einen Punkt, um seinen Orbit zu sehen.",
+    inside: "c = {c}: innen. Sein Orbit läuft in eine Schleife aus {p} Punkten.", insideOne: "c = {c}: innen. Sein Orbit kommt auf einem Punkt zur Ruhe.",
+    bounded: "c = {c}: innen, soweit wir sehen: Der Orbit bleibt {n} Schritte nahe 0, ohne kurze Schleife.",
+    outside: "c = {c}: außen. Sein Orbit verlässt |z| ≤ 2 nach {n} Schritten und fliegt davon.",
+    deepest: "Tiefster Zoom: Hier ist ein Pixel {p} breit, nur wenige Einheiten der letzten Stelle einer 64-Bit-Zahl; darüber hinaus würde das Bild klotzig.",
+    rendering: "rechnet…", juliaOf: "Julia-Menge von c = {c}",
+    howTo: "Ziehen verschiebt, Zwei-Finger-Zoom oder Mausrad zoomt, Doppeltippen zoomt an einer Stelle hinein. Ein einfaches Tippen zeigt den Orbit dieses Punktes.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Für jedes Pixel nimmt der Ada-Kern c = x + iy und wiederholt <code>z → z² + c</code> ab z = 0 in 64-Bit-Gleitkomma (nur + − × ÷, daher liefern Browser und natives Programm dieselben Zahlen; ein Test vergleicht sie). Die Farbe ist die Fluchtzeit, das erste n mit |z| > 2 (danach muss z davonfliegen). Punkte, die nach der Grenze noch nahe 0 sind, werden schwarz; die Grenze steigt beim Zoomen ab 200. Die große Kardioide und die Scheibe bei −1 erkennt eine Formel, sie werden übersprungen.</p><p>Das Bild entsteht in vier Durchgängen, jedes 8., dann 4., 2. und jedes Pixel, einige Zeilen pro Bild, damit die Seite flüssig bleibt. Beim Ziehen oder Zoomen wird das letzte Bild verschoben und gestreckt; das neue folgt, wenn du anhältst.</p><p>Innere Punkte haben Orbits, die in eine Schleife laufen; Ada findet sie nach 5.000 Schritten (Periode bis 64). Eine Julia-Menge hält c fest und färbt stattdessen jeden Startpunkt z₀. Nach „Für Ton tippen“ spielt der Orbit leise Töne: Die Tonhöhe folgt dem Realteil von z, ein innerer Orbit endet in einer wiederkehrenden Figur, ein äußerer driftet davon.</p>",
+    credit: "Schritt 5 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Mandelbrot_set\">Mandelbrot set</a> und <a href=\"https://en.wikipedia.org/wiki/Julia_set\">Julia set</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "5 · El conjunto de Mandelbrot",
+    lead: "Toma un punto c, empieza en z = 0 y repite z → z² + c. Si z se queda cerca de 0 para siempre, c está en el conjunto (negro); si se escapa, el color dice lo rápido. Haz zoom: el borde nunca se simplifica.",
+    home0: "⌂ Inicio", p0: "Valle del caballito de mar", p1: "Valle del elefante", p2: "Mini-Mandelbrot",
+    julia: "Conjunto de Julia", juliaOff: "Volver a Mandelbrot",
+    where: "Centro {c} · zoom ×{z} · hasta {i} iteraciones",
+    tapHint: "Toca un punto para ver su órbita.",
+    inside: "c = {c}: dentro. Su órbita acaba en un bucle de {p} puntos.", insideOne: "c = {c}: dentro. Su órbita se detiene en un punto.",
+    bounded: "c = {c}: dentro, hasta donde vemos: la órbita sigue cerca de 0 durante {n} pasos sin un bucle corto.",
+    outside: "c = {c}: fuera. Su órbita sale de |z| ≤ 2 tras {n} pasos y se escapa.",
+    deepest: "Zoom máximo: aquí un píxel mide {p}, unas pocas unidades de la última cifra de un número de 64 bits; más allá la imagen se vería en bloques.",
+    rendering: "calculando…", juliaOf: "Conjunto de Julia de c = {c}",
+    howTo: "Arrastra para mover, pellizca o usa la rueda para hacer zoom, doble toque para acercar en un punto. Un toque muestra la órbita de ese punto.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>Para cada píxel, el núcleo Ada toma c = x + iy y repite <code>z → z² + c</code> desde z = 0 en coma flotante de 64 bits (solo + − × ÷, así que el navegador y el programa nativo dan los mismos números; una prueba los compara). El color es el tiempo de escape, el primer n con |z| > 2 (después z tiene que escaparse). Los puntos que siguen cerca de 0 al llegar al límite se pintan de negro; el límite sube desde 200 al hacer zoom. La gran cardioide y el disco en −1 se reconocen con una fórmula y se saltan.</p><p>La imagen se dibuja en cuatro pasadas, cada 8.º píxel, luego cada 4.º, 2.º y todos, unas filas por fotograma, para que la página siga fluida. Mientras arrastras o pellizcas, la última imagen se mueve y se estira; la nueva llega al parar.</p><p>Los puntos interiores tienen órbitas que acaban en un bucle; Ada lo encuentra tras 5.000 pasos (período hasta 64). Un conjunto de Julia fija c y colorea cada punto de partida z₀. Tras «Toca para sonido» la órbita suena con notas suaves: la altura sigue la parte real de z, así que una órbita interior termina en una figura que se repite y una exterior se va a la deriva.</p>",
+    credit: "Paso 5 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Mandelbrot_set\">Mandelbrot set</a> y <a href=\"https://en.wikipedia.org/wiki/Julia_set\">Julia set</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "5 · L’ensemble de Mandelbrot",
+    lead: "Prenez un point c, partez de z = 0 et répétez z → z² + c. Si z reste près de 0 pour toujours, c est dans l’ensemble (noir) ; s’il s’envole, la couleur dit à quelle vitesse. Zoomez : le bord ne devient jamais plus simple.",
+    home0: "⌂ Accueil", p0: "Vallée des hippocampes", p1: "Vallée des éléphants", p2: "Mini-Mandelbrot",
+    julia: "Ensemble de Julia", juliaOff: "Retour à Mandelbrot",
+    where: "Centre {c} · zoom ×{z} · jusqu’à {i} itérations",
+    tapHint: "Touchez un point pour voir son orbite.",
+    inside: "c = {c} : à l’intérieur. Son orbite finit dans une boucle de {p} points.", insideOne: "c = {c} : à l’intérieur. Son orbite se pose sur un point.",
+    bounded: "c = {c} : à l’intérieur, d’après ce qu’on voit : l’orbite reste près de 0 pendant {n} pas sans boucle courte.",
+    outside: "c = {c} : à l’extérieur. Son orbite quitte |z| ≤ 2 après {n} pas et s’envole.",
+    deepest: "Zoom maximal : ici un pixel mesure {p}, quelques unités du dernier chiffre d’un nombre sur 64 bits ; au-delà, l’image deviendrait pixelisée.",
+    rendering: "calcul…", juliaOf: "Ensemble de Julia de c = {c}",
+    howTo: "Glissez pour déplacer, pincez ou utilisez la molette pour zoomer, double touche pour zoomer sur un endroit. Une touche montre l’orbite de ce point.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Pour chaque pixel, le cœur Ada prend c = x + iy et répète <code>z → z² + c</code> à partir de z = 0 en virgule flottante 64 bits (seulement + − × ÷, si bien que le navigateur et le programme natif donnent les mêmes nombres ; un test les compare). La couleur est le temps de fuite, le premier n avec |z| > 2 (ensuite z doit s’envoler). Les points encore près de 0 à la limite sont noirs ; la limite monte à partir de 200 quand on zoome. La grande cardioïde et le disque en −1 sont reconnus par une formule et sautés.</p><p>L’image se dessine en quatre passes, un pixel sur 8, puis sur 4, sur 2 et tous, quelques lignes par image, pour rester fluide. Pendant que vous glissez ou pincez, la dernière image est déplacée et étirée ; la nouvelle suit quand vous vous arrêtez.</p><p>Les points intérieurs ont des orbites qui finissent dans une boucle ; Ada la trouve après 5 000 pas (période jusqu’à 64). Un ensemble de Julia fixe c et colore plutôt chaque point de départ z₀. Après « Touchez pour le son », l’orbite joue des notes douces : la hauteur suit la partie réelle de z, une orbite intérieure finit en figure répétée et une orbite extérieure dérive.</p>",
+    credit: "Étape 5 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Mandelbrot_set\">Mandelbrot set</a> et <a href=\"https://en.wikipedia.org/wiki/Julia_set\">Julia set</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.MB && MB.ready ? { centre: [coordText(0), coordText(1)], zoom: MB.e.md_zoom(), iterations: MB.e.md_iterations(),
+    render: [MB.e.md_width(), MB.e.md_height()], done: MB.done, julia: MB.julia, picked: MB.picked ? [coordText(2), coordText(3)] : null,
+    period: MB.e.md_period(), escaped: MB.e.md_orbit_escaped(), voice: !!MB.voice } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const MB = { ready: false, e: null, rs: 1, job: null, jjob: null, done: false, jdone: false, julia: false, picked: false,
+  shownPts: 0, notes: 0, lastHz: 0, voice: null, frames: 0 };
+window.MB = MB;
+const img = document.getElementById("img"), ictx = img.getContext("2d");
+const cv = document.getElementById("cv"), octx = cv.getContext("2d");
+const jv = document.getElementById("jv"), jctx = jv.getContext("2d");
+const views = document.getElementById("views");
+const snap = document.createElement("canvas"), sctx = snap.getContext("2d");
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function sideBySide() { return matchMedia("(min-width: 900px)").matches; }
+function ls() { return isPhone() ? 1.5 : 1; }
+function lw(css) { return Math.max(css * ls(), 1) * MB.rs; }
+function supDigits(d) { return String(d).replace(/-/g, "⁻").replace(/\d/g, (c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]); }
+
+// Colours: escape count -> RGBA (inside = black), a smooth cycling palette.
+const PAL = new Uint32Array(20001);
+(function buildPalette() {
+  const little = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  for (let n = 1; n <= 20000; n++) {
+    const t = Math.sqrt(n) * 0.16;
+    const r = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2832 * (t + 0.00)))) * 0.9 + 10;
+    const g = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2832 * (t + 0.15)))) * 0.85 + 12;
+    const b = Math.round(255 * (0.5 + 0.5 * Math.cos(6.2832 * (t + 0.35)))) * 0.75 + 50;
+    const fade = Math.min(1, n / 6);                       // the far outside stays dark blue
+    const R = Math.round(r * fade), G = Math.round(g * fade), B = Math.round(Math.min(255, b * fade + 30 * (1 - fade)));
+    PAL[n] = little ? (255 << 24 | B << 16 | G << 8 | R) >>> 0 : (R << 24 | G << 16 | B << 8 | 255) >>> 0;
+  }
+  PAL[0] = little ? 0xff000000 : 0x000000ff;
+})();
+
+// A progressive render job: passes 8, 4, 2, 1, a few rows at a time.
+const STEPS = [8, 4, 2, 1];
+function newJob(julia) {
+  const e = MB.e;
+  const W = julia ? jv.width : e.md_width(), H = julia ? jv.height : e.md_height();
+  const key = julia ? "jImage" : "mImage";
+  if (!MB[key] || MB[key].width !== W || MB[key].height !== H) MB[key] = new ImageData(W, H);
+  return { julia, W, H, k: 0, y: 0, from: 0, iters: julia ? e.jl_begin() : e.md_begin(), image: MB[key], t0: performance.now() };
+}
+function bufferView(job) {
+  const e = MB.e, addr = job.julia ? e.jl_buffer() : e.md_buffer();
+  return new Int32Array(e.memory.buffer, addr, job.W * job.H);
+}
+function blit(job, y0, y1) {
+  const buf = bufferView(job), px = new Uint32Array(job.image.data.buffer), W = job.W;
+  for (let i = y0 * W, n = y1 * W; i < n; i++) { const v = buf[i]; px[i] = PAL[v > 20000 ? 20000 : v]; }
+  (job.julia ? jctx : ictx).putImageData(job.image, 0, 0, 0, y0, W, y1 - y0);
+}
+function work(job, budget) {
+  const e = MB.e, t0 = performance.now();
+  let rows = 8;
+  while (job.k < STEPS.length && performance.now() - t0 < budget) {
+    const step = STEPS[job.k], y1 = Math.min(job.H, job.y + rows * step);
+    const a = performance.now();
+    (job.julia ? e.jl_render : e.md_render)(job.y, y1, step, job.k ? 1 : 0);
+    job.y = y1;
+    if (performance.now() - a < budget / 6) rows *= 2;
+    if (job.y >= job.H) {
+      // the coarse pass replaces the moved preview in one go; finer passes show row by row
+      blit(job, job.k ? job.from : 0, job.H);
+      if (!job.julia && job.k === 0) MB.previewing = false;
+      job.k++; job.y = 0; job.from = 0;
+    }
+  }
+  if (job.k > 0 && job.k < STEPS.length && job.y > job.from) { blit(job, job.from, job.y); job.from = job.y; }
+  return job.k >= STEPS.length;
+}
+function startRender() {
+  MB.job = newJob(false); MB.done = false;
+  event("render", { zoom: MB.e.md_zoom(), iters: MB.job.iters });
+  refreshText();
+}
+function startJulia() {
+  if (!MB.julia) return;
+  MB.jjob = newJob(true); MB.jdone = false;
+  refreshText();
+}
+
+// Gestures move and stretch the last picture until the new one is ready.
+function takeSnapshot() {
+  if (MB.previewing) return;                     // the canvas already shows the moved picture
+  snap.width = img.width; snap.height = img.height; sctx.drawImage(img, 0, 0);
+  MB.previewing = true;
+}
+function drawPreview() {
+  const e = MB.e, W = img.width, H = img.height, k = e.md_preview(2) / 1e6;
+  const cx = W / 2 + e.md_preview(0) / 16, cy = H / 2 + e.md_preview(1) / 16;
+  ictx.fillStyle = "#000"; ictx.fillRect(0, 0, W, H);
+  ictx.imageSmoothingEnabled = k < 4;
+  ictx.drawImage(snap, cx - W * k / 2, cy - H * k / 2, W * k, H * k);
+}
+let settleTimer = 0;
+function viewChanged() {
+  MB.job = null; MB.done = false;
+  takeSnapshot(); drawPreview(); drawOverlay();
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => { snapIntoView(); startRender(); }, 140);
+  refreshText();
+}
+// Before the new render begins, bake the preview so the canvas shows the new view.
+function snapIntoView() { if (MB.previewing) { snap.width = img.width; snap.height = img.height; sctx.drawImage(img, 0, 0); } }
+
+// The orbit of the picked point, over the picture.
+function drawOverlay() {
+  const e = MB.e, W = cv.width, H = cv.height;
+  octx.clearRect(0, 0, W, H);
+  if (!MB.picked) return;
+  const n = Math.min(MB.shownPts, e.md_orbit_len()), pts = [];
+  for (let i = 0; i < n; i++) pts.push([e.md_orbit_point(i, 0) / 16, e.md_orbit_point(i, 1) / 16]);
+  const out = e.md_orbit_escaped() === 1;
+  octx.lineJoin = "round"; octx.lineCap = "round";
+  octx.strokeStyle = "rgba(255,255,255,0.55)"; octx.lineWidth = lw(1.2); octx.beginPath();
+  pts.forEach(([x, y], i) => { if (i) octx.lineTo(x, y); else octx.moveTo(x, y); }); octx.stroke();
+  octx.fillStyle = out ? "#ff9e6b" : "#6be3c9";
+  const r = 2.6 * ls() * MB.rs;
+  for (const [x, y] of pts) { octx.beginPath(); octx.arc(x, y, r, 0, 2 * Math.PI); octx.fill(); }
+  // c itself (the first step from 0): a ring
+  const cx = e.md_orbit_point(1, 0) / 16, cy = e.md_orbit_point(1, 1) / 16;
+  if (cx > -1e5) {
+    octx.strokeStyle = "#fffbe8"; octx.lineWidth = lw(2); octx.beginPath(); octx.arc(cx, cy, 6 * ls() * MB.rs, 0, 2 * Math.PI); octx.stroke();
+  }
+  MB.lines = { orbit: lw(1.2) / MB.rs, dot: r / MB.rs, ring: 6 * ls() };
+}
+
+// Sound: one quiet sine voice (peak 0.008, as v0.2.1); orbit points as notes.
+const PEAK = 0.008;
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+function playNote(hz, soft) {
+  if (!soundReady()) return;
+  const c = AUDIO.ctx, t0 = c.currentTime;
+  if (!MB.voice) {
+    playbackSession();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = hz; g.gain.value = 0.0001;
+    o.connect(g); g.connect(AUDIO.master); o.start();
+    MB.voice = { o, g, peak: PEAK };
+  }
+  const { o, g } = MB.voice;
+  o.frequency.setTargetAtTime(hz, t0, 0.02);
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.linearRampToValueAtTime(soft ? PEAK * 0.7 : PEAK, t0 + 0.03);
+  g.gain.setTargetAtTime(0.0012, t0 + 0.06, 0.12);
+  MB.notes++; MB.lastHz = hz; AUDIO.last = "note"; AUDIO.count++;
+}
+function stopVoice(slow) {
+  if (!MB.voice) return;
+  const t0 = AUDIO.ctx.currentTime, { o, g } = MB.voice, f = slow ? 1.2 : 0.4;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + f); o.stop(t0 + f + 0.05);
+  MB.voice = null;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
+// The tune: the first 24 orbit points, then (inside) the loop three times, about 7 notes a second.
+function buildTune() {
+  const e = MB.e, tune = [], n = Math.min(24, e.md_orbit_len()), p = e.md_period();
+  for (let i = 0; i < n; i++) tune.push([e.md_orbit_note(i) / 1000, false]);
+  if (p > 0) { const reps = Math.max(1, Math.min(3, Math.floor(24 / p))); for (let r = 0; r < reps; r++) for (let i = 1; i <= p; i++) tune.push([e.md_cycle_note(i) / 1000, true]); }
+  return tune;
+}
+
+function pick(x, y) {
+  const e = MB.e;
+  e.md_pick(Math.round(x * 16), Math.round(y * 16));
+  MB.picked = true;
+  MB.shownPts = reducedMotion() ? e.md_orbit_len() : 1;
+  MB.revealT = performance.now();
+  MB.tune = buildTune(); MB.tuneAt = 0; MB.tuneT = performance.now();
+  stopVoice();
+  event("pick", { c: [coordText(2), coordText(3)], period: e.md_period(), escaped: e.md_orbit_escaped() });
+  drawOverlay(); refreshText(); startJulia();
+}
+
+// Text: coordinates from Ada's digits.
+function coordText(which, digits) {
+  const e = MB.e, D = BigInt(e.md_coord(which, 2)) * 10n ** 12n + BigInt(e.md_coord(which, 1)) * 1000000n + BigInt(e.md_coord(which, 0));
+  const s = D.toString().padStart(16, "0"), intPart = s.slice(0, s.length - 15), frac = s.slice(s.length - 15);
+  const d = digits === undefined ? 15 : digits;
+  let t = intPart + (d > 0 ? "." + frac.slice(0, d) : "");
+  return (e.md_coord(which, 3) ? "−" : "") + t;
+}
+function complexText(wx, wy, d) {
+  const y = coordText(wy, d), neg = y.startsWith("−");
+  return coordText(wx, d) + (neg ? " − " : " + ") + (neg ? y.slice(1) : y) + "i";
+}
+function digitsNeeded() { const e = MB.e; return Math.max(3, Math.min(15, -e.md_pixel_size(1) + 1)); }
+function zoomText() {
+  const z = Math.pow(2, MB.e.md_zoom() / 16);
+  if (z < 1e6) return z.toLocaleString(lang, { maximumSignificantDigits: 3 });
+  const ex = Math.floor(Math.log10(z));
+  return (z / 10 ** ex).toLocaleString(lang, { maximumFractionDigits: 1 }) + " × 10" + supDigits(ex);
+}
+function refreshText() {
+  const e = MB.e, d = digitsNeeded();
+  document.getElementById("where").textContent = fmt(t("where"), { c: complexText(0, 1, d), z: zoomText(), i: e.md_iterations().toLocaleString(lang) });
+  const pk = document.getElementById("pick"), c = complexText(2, 3, Math.min(15, d + 1));
+  if (!MB.picked) { pk.className = ""; pk.textContent = t("tapHint"); }
+  else if (e.md_orbit_escaped() === 1 || e.md_pick_escape() > 0) { pk.className = "v out"; pk.textContent = fmt(t("outside"), { c, n: e.md_pick_escape().toLocaleString(lang) }); }
+  else if (e.md_period() > 0) { pk.className = "v"; pk.textContent = fmt(t(e.md_period() === 1 ? "insideOne" : "inside"), { c, p: e.md_period() }); }
+  else { pk.className = "v"; pk.textContent = fmt(t("bounded"), { c, n: (5000).toLocaleString(lang) }); }
+  const deep = e.md_zoom() >= e.md_max_zoom();
+  document.getElementById("depth").textContent = deep ? fmt(t("deepest"), { p: (e.md_pixel_size(0) / 100).toLocaleString(lang) + " × 10" + supDigits(e.md_pixel_size(1)) }) : "";
+  document.getElementById("tag").textContent = MB.done ? "" : t("rendering");
+  document.getElementById("jtag").textContent = fmt(t("juliaOf"), { c: complexText(2, 3, 4) });
+  const jb = document.getElementById("julia");
+  jb.textContent = MB.julia && !sideBySide() ? t("juliaOff") : t("julia");
+  jb.setAttribute("aria-pressed", String(MB.julia));
+}
+PAGE.onLang = () => { if (MB.ready) refreshText(); };
+
+function resize() {
+  const e = MB.e, both = MB.julia && sideBySide();
+  const stageW = Math.max(200, document.getElementById("views").clientWidth);
+  const w = (both ? Math.floor((stageW - 8) / 2) : stageW) - 2;      // inside the 1 px border
+  const h = Math.floor(Math.min(w * (isPhone() ? 1.2 : 0.7), Math.max(260, innerHeight * 0.62)));
+  let rs = Math.min(2, devicePixelRatio || 1);
+  while (Math.round(w * rs) * Math.round(h * rs) > 1900000) rs *= 0.9;
+  MB.rs = rs;
+  const W = Math.round(w * rs), H = Math.round(h * rs);
+  for (const c of [img, cv]) { c.width = W; c.height = H; c.style.height = h + "px"; }
+  document.getElementById("mstage").style.height = (h + 2) + "px";
+  e.md_set_size(W, H);
+  let jr = rs; while (Math.round(w * jr) * Math.round(h * jr) > 950000) jr *= 0.9;
+  jv.width = Math.round(w * jr); jv.height = Math.round(h * jr); jv.style.height = h + "px";
+  e.jl_set_size(jv.width, jv.height);
+  MB.cssW = w; MB.cssH = h;
+  MB.previewing = false;
+  startRender(); startJulia(); drawOverlay();
+}
+function setJulia(on) {
+  MB.julia = on; views.classList.toggle("julia", on); event("julia", { on });
+  resize();
+}
+
+// Pointer input: drag pans, two fingers pinch, a tap picks, a double tap zooms in.
+const pointers = new Map();
+let pinch = null, moved = 0, downT = 0, lastTap = { t: 0, x: 0, y: 0 }, zoomRest = 0;
+function local(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; }
+function zoomBy(x, y, steps) {
+  zoomRest += steps;
+  const i = Math.trunc(zoomRest);
+  if (i) { MB.e.md_zoom_at(Math.round(x * 16), Math.round(y * 16), Math.max(-160, Math.min(160, i))); zoomRest -= i; viewChanged(); }
+}
+function pinchState() {
+  const [a, b] = [...pointers.values()];
+  return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+}
+cv.addEventListener("pointerdown", (ev) => {
+  if (!MB.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+  pointers.set(ev.pointerId, local(ev));
+  if (pointers.size === 1) { moved = 0; downT = performance.now(); }
+  if (pointers.size === 2) pinch = pinchState();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size === 1) {
+    const dx = p[0] - old[0], dy = p[1] - old[1];
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (moved > 8 * MB.rs) { MB.e.md_pan(Math.round(dx * 16), Math.round(dy * 16)); viewChanged(); }
+  } else if (pointers.size === 2 && pinch) {
+    const now = pinchState();
+    MB.e.md_pan(Math.round((now.m[0] - pinch.m[0]) * 16), Math.round((now.m[1] - pinch.m[1]) * 16));
+    zoomBy(now.m[0], now.m[1], 16 * Math.log2(now.d / pinch.d));
+    viewChanged();
+    pinch = now; moved += 99;
+  }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom: MB.e.md_zoom() }); pinch = null; }
+  if (pointers.size === 0 && moved <= 8 * MB.rs && ev.type === "pointerup" && performance.now() - downT < 500) {
+    const now = performance.now();
+    if (now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 30 * MB.rs) {
+      MB.e.md_zoom_at(Math.round(p[0] * 16), Math.round(p[1] * 16), 16);
+      event("double_tap_zoom", { zoom: MB.e.md_zoom() }); lastTap.t = 0; viewChanged();
+    } else { lastTap = { t: now, x: p[0], y: p[1] }; pick(p[0], p[1]); }
+  }
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("gesturestart", (ev) => ev.preventDefault());
+cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+cv.addEventListener("wheel", (ev) => {
+  if (!MB.ready) return;
+  ev.preventDefault();
+  const [x, y] = local(ev);
+  zoomBy(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
+}, { passive: false });
+
+document.getElementById("home").addEventListener("click", () => { MB.e.md_home(); event("home"); viewChanged(); });
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  MB.e.md_preset(Number(b.dataset.preset)); event("preset", { i: Number(b.dataset.preset) }); viewChanged();
+}));
+document.getElementById("julia").addEventListener("click", () => setJulia(!MB.julia));
+window.addEventListener("keydown", (ev) => {
+  if (!MB.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT") return;
+  const W = cv.width, H = cv.height;
+  if (ev.key === "+" || ev.key === "=") { MB.e.md_zoom_at(W * 8, H * 8, 8); viewChanged(); }
+  else if (ev.key === "-") { MB.e.md_zoom_at(W * 8, H * 8, -8); viewChanged(); }
+  else if (ev.key === "0") { MB.e.md_home(); viewChanged(); }
+});
+window.addEventListener("resize", () => { if (MB.ready) resize(); });
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!MB.ready) return;
+  countFrame();
+  const budget = isPhone() ? 9 : 12;
+  if (MB.job) { const j = MB.job; if (work(j, budget)) { MB.job = null; MB.done = true; MB.renderMs = Math.round(performance.now() - j.t0); event("rendered", { ms: MB.renderMs }); refreshText(); } }
+  else if (MB.jjob) { if (work(MB.jjob, budget)) { MB.jjob = null; MB.jdone = true; } }
+  // reveal the orbit (8 points a second for the first 32, then the rest)
+  if (MB.picked) {
+    const len = MB.e.md_orbit_len();
+    if (MB.shownPts < len) {
+      const k = Math.floor((now - MB.revealT) / 125) + 1;
+      const target = k >= 32 ? len : Math.min(len, k);
+      if (target !== MB.shownPts) { MB.shownPts = target; drawOverlay(); }
+    }
+    if (MB.tune && MB.tuneAt < MB.tune.length && now - MB.tuneT >= 140) {
+      const [hz, soft] = MB.tune[MB.tuneAt++]; MB.tuneT = now; playNote(hz, soft);
+      if (MB.tuneAt === MB.tune.length) setTimeout(() => { if (MB.tune && MB.tuneAt >= MB.tune.length) stopVoice(true); }, 500);
+    }
+  }
+}
+
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    MB.e = instance.exports;
+    MB.e.it_init();
+    MB.ready = true;
+    resize();
+    event("ready", { abi: MB.e.it_abi_version(), version: MB.e.it_version_major() + "." + MB.e.it_version_minor() + "." + MB.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "mandelbrot/index.html", 0);
+    document.getElementById("where").textContent = t("loadError") + " " + err;
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

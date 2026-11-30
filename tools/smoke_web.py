@@ -479,6 +479,157 @@ def collatz(page, tag, phone, browser_name, w):
           tag + ": report settings " + json.dumps(st))
 
 
+MB_XY_JS = """([cx, cy]) => { const e = MB.e, W = e.md_width(), H = e.md_height(), p = Math.max(3.2 / W, 2.6 / H);
+  const r = document.getElementById('cv').getBoundingClientRect();
+  return [(W / 2 + (cx + 0.75) / p) * r.width / W, (H / 2 - cy / p) * r.height / H]; }"""
+
+
+def mandelbrot(page, tag, phone, browser_name, w):
+    """Item 5 (v0.5): reached from the hub's fifth Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(4).click()
+    page.wait_for_function("window.MB && MB.ready", timeout=15000)
+    tag = tag + " mb"
+    e = "MB.e."
+    check(page.url.endswith("/docs/mandelbrot/"), tag + ": hub links to mandelbrot/")
+    sz = page.evaluate("() => { const r = cv.getBoundingClientRect(); return [r.width * MB.rs, cv.width, r.height * MB.rs, cv.height]; }")
+    check(abs(sz[0] - sz[1]) < 1.5 and abs(sz[2] - sz[3]) < 1.5, tag + ": picture not stretched " + json.dumps(sz))
+    common(page, tag)
+
+    def done(what="MB.done", ms=30000):
+        try:
+            page.wait_for_function(what, timeout=ms)
+            return True
+        except Exception:
+            return False
+
+    t0 = page.evaluate("performance.now()")
+    check(done() and page.evaluate("MB.renderMs") < 8000, tag + f": home picture rendered ({page.evaluate('MB.renderMs')} ms)")
+    check(page.evaluate(e + "md_zoom()") == 0 and page.evaluate(e + "md_iterations()") == 200
+          and "−0.75" in page.locator("#where").inner_text() and "200 iterations" in page.locator("#where").inner_text(),
+          tag + ": home view, 200 iterations: " + page.locator("#where").inner_text())
+    inside = page.evaluate("""() => { const e = MB.e, W = e.md_width(), H = e.md_height(), p = Math.max(3.2 / W, 2.6 / H);
+        const x = Math.round(W / 2 + 0.55 / p), y = Math.round(H / 2), d = document.getElementById('img').getContext('2d').getImageData(x, y, 1, 1).data;
+        return [e.md_pixel(y * W + x), d[0] + d[1] + d[2], e.md_pixel(0), e.md_pixel(W * H - 1)]; }""")
+    check(inside[0] == 0 and inside[1] == 0 and inside[2] > 0 and inside[3] > 0,
+          tag + ": c = -0.2 is black (never escapes), the corners escape " + json.dumps(inside))
+    check(page.evaluate("MB.voice") is None and page.evaluate("MB.notes") == 0, tag + ": no sound on load")
+    for i, name in enumerate(("Seahorse", "Elephant", "Mini")):
+        page.locator(f"[data-preset='{i}']").click()
+        ok = done()
+        check(ok and page.evaluate(e + "md_zoom()") == 96 and page.evaluate(e + "md_iterations()") == 524,
+              tag + f": {name} preset: zoom ×64, iterations rise to 524")
+        if i == 0 and not phone:
+            page.screenshot(path=os.path.join(SHOTS, f"mb-seahorse-{browser_name}-{w}.png"), full_page=False)
+    check(page.evaluate(e + "md_escape_at(8 * MB.e.md_width(), 8 * MB.e.md_height())") == 0,
+          tag + ": the mini-brot preset is centred inside")
+    page.locator("#home").click()
+    check(done() and page.evaluate(e + "md_zoom()") == 0, tag + ": Home goes back")
+
+    # gestures on the canvas (synthetic touch pointers)
+    def centre_x():
+        return float(page.evaluate("coordText(0)").replace("−", "-"))
+
+    cx0 = centre_x()
+    touch(page, "pointerdown", [[1, 100, 100]])
+    for k in range(1, 7):
+        touch(page, "pointermove", [[1, 100 + 10 * k, 100 + 4 * k]])
+    touch(page, "pointerup", [[1, 160, 124]])
+    cx1 = centre_x()
+    check(page.evaluate(e + "md_zoom()") == 0 and cx1 < cx0 - 0.1 and page.evaluate("MB.picked") is False,
+          tag + f": drag right pans (centre {cx0} -> {cx1}), no pick")
+    check(done(), tag + ": picture redrawn after the drag")
+    page.locator("#home").click()
+    done()
+    touch(page, "pointerdown", [[1, 150, 150], [2, 190, 150]])
+    for k in range(1, 6):
+        touch(page, "pointermove", [[1, 150 - 4 * k, 150], [2, 190 + 4 * k, 150]])
+    touch(page, "pointerup", [[1, 130, 150], [2, 210, 150]])
+    zp = page.evaluate(e + "md_zoom()")
+    check(14 <= zp <= 18, tag + f": pinch to twice the width zooms in one octave (zoom {zp}/16)")
+    if not phone:
+        bb = page.locator("#cv").bounding_box()
+        page.mouse.move(bb["x"] + 150, bb["y"] + 150)
+        z0 = page.evaluate(e + "md_zoom()")
+        page.mouse.wheel(0, -120)
+        page.wait_for_timeout(100)
+        check(page.evaluate(e + "md_zoom()") == z0 + 10, tag + ": the wheel zooms in")
+    page.locator("#home").click()
+    done()
+    for _ in range(2):
+        touch(page, "pointerdown", [[1, 120, 140]])
+        touch(page, "pointerup", [[1, 120, 140]])
+        page.wait_for_timeout(60)
+    check(page.evaluate(e + "md_zoom()") == 16, tag + ": double tap zooms in one octave at the spot")
+    page.locator("#home").click()
+    done()
+
+    # tap a point: the rabbit (period 3)
+    def tap_c(cx, cy):
+        x, y = page.evaluate(MB_XY_JS, [cx, cy])
+        touch(page, "pointerdown", [[1, x, y]])
+        touch(page, "pointerup", [[1, x, y]])
+        page.wait_for_timeout(400)     # not a double tap with the next one
+
+    tap_c(-0.1226, 0.7449)
+    pk = page.locator("#pick").inner_text()
+    check(page.evaluate(e + "md_period()") == 3 and "loop of 3" in pk and page.evaluate("MB.shownPts") >= 2,
+          tag + ": tapping the rabbit shows its orbit, a loop of 3: " + pk)
+    check(page.evaluate("MB.voice") is None and page.evaluate("MB.notes") == 0, tag + ": no sound before Tap for sound")
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    done("AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === 'running'", 6000)
+    tap_c(-1.0, 0.0)
+    check(page.evaluate("MB.notes") >= 1 and page.evaluate("!!MB.voice && MB.voice.o.type === 'sine' && MB.voice.peak <= 0.008 && MB.lastHz >= 196 && MB.lastHz <= 785"),
+          tag + ": the orbit plays as quiet sine notes (peak <= 0.008) " + json.dumps(page.evaluate("[MB.notes, MB.lastHz]")))
+    check(page.evaluate(e + "md_period()") == 2 and page.evaluate("MB.tune.length") > 24, tag + ": -1: a loop of 2, the tune ends on the loop")
+    tap_c(0.5, 0.0)
+    check(page.evaluate(e + "md_orbit_escaped()") == 1 and "out" in page.locator("#pick").get_attribute("class")
+          and "outside" in page.locator("#pick").inner_text(), tag + ": 0.5 flies off: " + page.locator("#pick").inner_text())
+    tap_c(-0.1226, 0.7449)
+    done("MB.shownPts === MB.e.md_orbit_len()", 8000)
+    ln = page.evaluate("MB.lines")
+    check(ln["orbit"] >= (1.79 if phone else 1.19) and ln["dot"] >= (3.89 if phone else 2.59), tag + ": thick orbit lines and dots " + json.dumps(ln))
+    page.evaluate("window.scrollTo(0, 0)")
+    page.screenshot(path=os.path.join(SHOTS, f"mb-{browser_name}-{w}.png"), full_page=False)
+
+    # Julia set of the picked point
+    jb = page.locator("#julia")
+    jb.click()
+    check(done("MB.jdone") and page.evaluate(e + "jl_pixel(0)") > 0, tag + ": Julia set rendered (its corner escapes)")
+    jinside = page.evaluate("() => { const v = document.getElementById('jv'); return MB.e.jl_pixel((v.height >> 1) * v.width + (v.width >> 1)); }")
+    jt = page.locator("#jtag").inner_text()
+    check(jinside == 0 and re.search(r"c = −0\.12\d\d \+ 0\.74[45]\di", jt) is not None, tag + f": the rabbit's Julia set is filled at 0 ({jinside}), labelled: {jt}")
+    ms, js = page.locator("#mstage"), page.locator("#jstage")
+    if w >= 900:
+        a, b = ms.bounding_box(), js.bounding_box()
+        check(ms.is_visible() and js.is_visible() and b["x"] > a["x"] + a["width"] - 1 and abs(a["y"] - b["y"]) < 2,
+              tag + ": Julia beside the Mandelbrot set on a wide screen")
+    else:
+        check(not ms.is_visible() and js.is_visible() and jb.get_attribute("aria-pressed") == "true", tag + ": Julia replaces the picture on a phone")
+        page.screenshot(path=os.path.join(SHOTS, f"mb-julia-{browser_name}-{w}.png"), full_page=False)
+        jb.click()
+        check(ms.is_visible() and not js.is_visible(), tag + ": the toggle goes back to the Mandelbrot set")
+    if w >= 900:
+        page.screenshot(path=os.path.join(SHOTS, f"mb-julia-{browser_name}-{w}.png"), full_page=False)
+        jb.click()
+    done()
+
+    # the deepest zoom a 64-bit number allows
+    page.evaluate("() => { for (let i = 0; i < 6; i++) MB.e.md_zoom_at(8 * MB.e.md_width(), 8 * MB.e.md_height(), 160); viewChanged(); }")
+    check(page.evaluate(e + "md_zoom() === " + e + "md_max_zoom()") and "Deepest zoom" in page.locator("#depth").inner_text()
+          and page.evaluate(e + "md_iterations()") == 3980, tag + ": stops at the deepest zoom (x 2^42) with a clear note, 3,980 iterations")
+    page.locator("#home").click()
+    check(done() and page.locator("#depth").inner_text() == "", tag + ": Home clears the note")
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("zoom") == 0 and st.get("iterations") == 200 and st.get("period") == 3 and st.get("done") is True,
+          tag + ": report settings " + json.dumps(st))
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -528,10 +679,11 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        check(page.locator("a.go").count() == 4 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
+        check(page.locator("a.go").count() == 5 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
               and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/"
-              and page.locator("a.go").nth(3).get_attribute("href") == "collatz/",
-              tag + " hub: steps 1-4 are open (pi/, epicycles/, lissajous/, collatz/)")
+              and page.locator("a.go").nth(3).get_attribute("href") == "collatz/"
+              and page.locator("a.go").nth(4).get_attribute("href") == "mandelbrot/",
+              tag + " hub: steps 1-5 are open (pi/, epicycles/, lissajous/, collatz/, mandelbrot/)")
         page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
@@ -637,6 +789,7 @@ def run(pw, browser_name, base):
         epicycles(page, tag, phone, browser_name, w)
         lissajous(page, tag, phone, browser_name, w)
         collatz(page, tag, phone, browser_name, w)
+        mandelbrot(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -656,6 +809,9 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/collatz/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.CZ && CZ.ready", timeout=15000)
         check(page.evaluate("CZ.e.cz_steps()") == 111, f"{browser_name}: collatz with wasm served as {label}")
+        page.goto(base + f"/docs/mandelbrot/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.MB && MB.ready", timeout=15000)
+        check(page.evaluate("MB.e.md_iterations()") == 200, f"{browser_name}: mandelbrot with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
@@ -671,6 +827,10 @@ def run(pw, browser_name, base):
     page.goto(base + "/docs/collatz/index.html")
     page.wait_for_function("window.CZ && CZ.ready", timeout=15000)
     check(page.evaluate("CZ.playing") is False and page.evaluate("CZ.shown === total()"), f"{browser_name}: collatz does not play under reduced motion, whole path shown")
+    page.goto(base + "/docs/mandelbrot/index.html")
+    page.wait_for_function("window.MB && MB.ready && MB.done", timeout=30000)
+    page.evaluate("pick(MB.e.md_width() / 2, MB.e.md_height() / 2)")
+    check(page.evaluate("MB.shownPts === MB.e.md_orbit_len()"), f"{browser_name}: mandelbrot shows the whole orbit at once under reduced motion")
     ctx.close()
     browser.close()
 

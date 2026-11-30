@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.4
+# ada-iterative-topology — design 0.5
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -25,7 +25,7 @@ Robert as Wikipedia references (suggested by Gemini); we cite them and paraphras
 | 2 | 401 circles on circles (Fourier epicycles) draw the infinity sign | [Fourier series](https://en.wikipedia.org/wiki/Fourier_series), [Epicycle](https://en.wikipedia.org/wiki/Deferent_and_epicycle) |
 | 3 | Lissajous curves close for a whole-number ratio; detuned, never | [Lissajous curve](https://en.wikipedia.org/wiki/Lissajous_curve) |
 | 4 | Collatz: 27 peaks at 9,232, then 4 → 2 → 1; does every start halt? | [Collatz conjecture](https://en.wikipedia.org/wiki/Collatz_conjecture), [Halting problem](https://en.wikipedia.org/wiki/Halting_problem) |
-| 5 | Mandelbrot escape time and zoom | [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set) |
+| 5 | Mandelbrot escape time and zoom; orbits; Julia sets | [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set), [Julia set](https://en.wikipedia.org/wiki/Julia_set) |
 | 6 | The plane wrapped onto a sphere; infinity becomes one point | [Stereographic projection](https://en.wikipedia.org/wiki/Stereographic_projection), [Riemann sphere](https://en.wikipedia.org/wiki/Riemann_sphere), [Projectively extended real line](https://en.wikipedia.org/wiki/Projectively_extended_real_line) |
 | 7 | Hopf fibration: circles of S³ turned through 4D | [Hopf fibration](https://en.wikipedia.org/wiki/Hopf_fibration) |
 | 8 | Physics toys: conformal diagrams, cyclic cosmology; double slit | [Penrose diagram](https://en.wikipedia.org/wiki/Penrose_diagram), [Conformal cyclic cosmology](https://en.wikipedia.org/wiki/Conformal_cyclic_cosmology) |
@@ -85,7 +85,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 2. Fourier epicycles — landed as v0.2, see section 10b.
 3. Lissajous curves — landed as v0.3, see section 10c.
 4. The Collatz loop — landed as v0.4, see section 10d.
-5. Mandelbrot: escape time into a fixed buffer, pinch zoom and pan, honest depth limit. v0.5.
+5. The Mandelbrot set — landed as v0.5, see section 10e.
 6. Riemann sphere: plane ↔ sphere, Mandelbrot per sphere vertex, drag to rotate, zoom-out animation. v0.6.
 7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
@@ -316,24 +316,65 @@ from Ada), the current start in orange; and a dot chart of steps for every start
 glides), and the loop at the end as G4, E4, C4, slower and softer; then a 1.2 s fade. Reduced
 motion: nothing plays, the whole path is shown.
 
-## 11. Planned package specs (items 5–8)
+## 10e. Item 5 as landed (v0.5, Go "OK" 15:58, 2026-11-30)
+
+**Background.** Take a complex number c, start at z = 0 and repeat z → z² + c. The Mandelbrot set
+is the set of c for which z stays bounded; once |z| > 2 it is sure to fly off, so "escape time"
+(the first step with |z|² > 4) colours the outside and points that never escape are black. Its
+boundary shows new detail at every scale. For each c the Julia set is the boundary of the starting
+points z₀ whose orbit stays bounded under the same map; it is connected exactly when c is in the
+Mandelbrot set (Wikipedia, [Mandelbrot set](https://en.wikipedia.org/wiki/Mandelbrot_set) and
+[Julia set](https://en.wikipedia.org/wiki/Julia_set); paraphrased).
+
+**Kernel** (`Mandelbrot`, Pure, no heap, binary64 with + − × ÷ only). `Escape (z₀, c, Max)` is
+the first n with |zₙ|² > 4, or 0 for "did not escape within Max"; its postcondition states the
+one-step case. `Mandel` skips the main cardioid and the period-2 disc (`In_Main_Bulbs`, two exact
+inequalities) and its postcondition says those are inside and |c|² > 4 escapes at step 1. Zoom is
+counted in sixteenths of an octave, 0 … 672 (2⁴², where a pixel is a few units in the last place
+of a 64-bit number); `Pow2` uses a 16-entry table (AdaWebPack has no 64-bit `**`) and the
+iteration limit rises with zoom: `Iterations_For (Z) = min (20,000, 200 + 3Z + Z²/256)` (200 at
+home, 524 at ×64, 3,980 at the deepest zoom). `Orbit` records up to 400 points until |z|² > 10⁴;
+`Find_Cycle` runs 5,000 settling steps and then looks for a repeating figure of period 1 … 64;
+`Note_Millihertz` maps Re z (−2 … 2) to a pentatonic note from G3 to G5.
+
+**Tests** (native, contracts on, 292 checks in all): 0, −1, −2, ¼ and i are inside; 1 escapes at
+step 3; −2.0001, 0.26, 3 and 2.1i escape; the bulb shortcut agrees with full iteration on a 41 × 31
+grid; loops 0 → 1, −1 → 2, the rabbit → 3, −1.75488 (the mini-brot's centre) → 3, −1.3107 → 4;
+outside points have none; the four progressive passes compute every pixel exactly once and equal
+one full render; picking, panning, zooming, the deepest-zoom stop, the presets and the Julia view
+go through the `Host_API` interface. Native and wasm print the same six views (home, the three
+presets, a deep mini-brot zoom, a panned and zoomed view) pixel for pixel, with orbits and a
+Julia checksum (`tests/determinism.sh`, now 210 lines).
+
+**Interface** (ABI 7). The render buffers live in Ada (`md_buffer`, `jl_buffer` give their
+addresses in wasm memory; JavaScript only maps counts to colours). `md_set_size`, `md_home`,
+`md_preset`, `md_pan (dx, dy)` and `md_zoom_at (x, y, steps)` in 1/16 px, `md_begin` and
+`md_render (y0, y1, step, skip)` for the passes 8, 4, 2, 1, `md_preview` (shift and scale of the
+last picture while a gesture runs), `md_coord` (centre and picked point as base-10⁶ digit groups of
+|v| · 10¹⁵ and a sign, so the page prints Ada's digits), `md_pixel_size`, `md_pick`,
+`md_orbit_point`, `md_orbit_note`, `md_period`, `md_cycle_note`, `md_pick_escape`; Julia:
+`jl_set_size`, `jl_begin` (takes the picked c), `jl_render`, `jl_buffer`.
+
+**Page** `docs/mandelbrot/`: Home, Seahorse Valley, Elephant Valley and Mini-brot buttons; drag to
+pan, pinch or scroll to zoom, double tap to zoom in one octave at a spot; + − 0 keys. While a
+gesture runs the last picture is moved and stretched; 140 ms after it stops a coarse 8 × 8 pass
+replaces it in one go, then 4, 2 and 1 sharpen it row by row in time slices (9 ms a frame on a
+phone), so the page stays smooth. A tap shows the point's orbit as dots joined by lines (8 points
+a second, then the rest; at once under reduced motion) with a ring at c, and the readout says
+"inside, a loop of p points", "bounded" or "outside after n steps". The Julia button shows the
+Julia set of the tapped point beside the picture on wide screens and instead of it on phones
+(a toggle). Sound only after "Tap for sound": one sine voice, peak 0.008; the orbit plays as
+notes (pitch from Re z), about 7 a second for 24 steps, then inside points repeat their loop up
+to three times (softer) and the note fades; outside points drift and stop.
+
+**Deviations from the plan.** The Julia view is fixed (no zoom of its own) and uses 300
+iterations; colours are by whole escape counts (no smooth colouring); zoom stops at 2⁴².
+
+## 11. Planned package specs (items 6–8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Real_Math; use Real_Math; with Interfaces; use Interfaces;
-package Mandelbrot is
-   Max_W : constant := 1_024;  Max_H : constant := 1_024;
-   subtype Iter is Natural range 0 .. 100_000;
-   type Viewport is record Centre_X, Centre_Y, Pixel : Real; W : Positive range 1 .. Max_W; H : Positive range 1 .. Max_H; end record;
-   function Escape (Cx, Cy : Real; Max_Iter : Iter) return Iter
-     with Post => Escape'Result <= Max_Iter;                   -- Max_Iter = inside
-   type Buffer is array (0 .. Max_W * Max_H - 1) of Iter;
-   procedure Render (V : Viewport; Max_Iter : Iter; B : in out Buffer) with Pre => V.Pixel >= 1.0E-13;
-   function Zoom (V : Viewport; Px, Py : Natural; Factor_Milli : Positive) return Viewport
-     with Pre => Px < V.W and Py < V.H;
-end Mandelbrot;
-
 with Real_Math; use Real_Math;
 package Stereographic is
    type Plane_Point is record X, Y : Real; end record;

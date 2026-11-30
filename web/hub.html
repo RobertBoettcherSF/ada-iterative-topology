@@ -36,6 +36,7 @@
       <li><a href="https://en.wikipedia.org/wiki/Halting_problem">Halting problem</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Collatz_conjecture">Collatz conjecture</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Mandelbrot_set">Mandelbrot set</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Julia_set">Julia set</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Stereographic_projection">Stereographic projection</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Riemann_sphere">Riemann sphere</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Projectively_extended_real_line">Projectively extended real line</a></li>
@@ -63,7 +64,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s2: "Fourier epicycles|401 turning circles draw the infinity sign.",
     s3: "Lissajous curves|A whole-number ratio closes the curve; detune it and it never closes.",
     s4: "Collatz|27 climbs to 9,232 before falling into 4 → 2 → 1.",
-    s5: "Mandelbrot|Escape-time picture with pinch zoom, down to where 64-bit numbers end.",
+    s5: "Mandelbrot|Zoom into the set to where 64-bit numbers end; tap a point to see and hear its orbit and its Julia set.",
     s6: "Riemann sphere|Stereographic projection: the plane wrapped onto a sphere, infinity at the north pole.",
     s7: "Hopf fibration|Circles of the 3-sphere, turned through four dimensions.",
     s8: "Physics toys|Penrose diagram and conformal cyclic cosmology; double slit and delayed choice.",
@@ -78,7 +79,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s2: "Fourier-Epizyklen|401 kreisende Kreise zeichnen das Unendlichzeichen.",
     s3: "Lissajous-Figuren|Ein ganzzahliges Verhältnis schließt die Kurve; verstimmt schließt sie sich nie.",
     s4: "Collatz|27 steigt bis 9.232, bevor es in 4 → 2 → 1 fällt.",
-    s5: "Mandelbrot|Fluchtzeit-Bild mit Zwei-Finger-Zoom bis an die Grenze der 64-Bit-Zahlen.",
+    s5: "Mandelbrot|In die Menge zoomen bis an die Grenze der 64-Bit-Zahlen; einen Punkt antippen: seinen Orbit sehen und hören, dazu seine Julia-Menge.",
     s6: "Riemannsche Zahlenkugel|Stereografische Projektion: die Ebene um eine Kugel gelegt, unendlich am Nordpol.",
     s7: "Hopf-Faserung|Kreise der 3-Sphäre, durch vier Dimensionen gedreht.",
     s8: "Physik-Spielzeuge|Penrose-Diagramm und konforme zyklische Kosmologie; Doppelspalt und verzögerte Wahl.",
@@ -93,7 +94,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s2: "Epiciclos de Fourier|401 círculos girando dibujan el signo de infinito.",
     s3: "Curvas de Lissajous|Una razón entera cierra la curva; desafinada, nunca se cierra.",
     s4: "Collatz|27 sube hasta 9.232 antes de caer en 4 → 2 → 1.",
-    s5: "Mandelbrot|Imagen de tiempo de escape con zoom de pellizco, hasta el límite de los números de 64 bits.",
+    s5: "Mandelbrot|Acércate al conjunto hasta el límite de los números de 64 bits; toca un punto para ver y oír su órbita y su conjunto de Julia.",
     s6: "Esfera de Riemann|Proyección estereográfica: el plano envuelto en una esfera, el infinito en el polo norte.",
     s7: "Fibración de Hopf|Círculos de la 3-esfera, girados a través de cuatro dimensiones.",
     s8: "Juguetes de física|Diagrama de Penrose y cosmología cíclica conforme; doble rendija y elección retardada.",
@@ -108,7 +109,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s2: "Épicycles de Fourier|401 cercles tournants dessinent le signe infini.",
     s3: "Courbes de Lissajous|Un rapport entier ferme la courbe ; désaccordée, elle ne se ferme jamais.",
     s4: "Collatz|27 monte jusqu’à 9 232 avant de tomber dans 4 → 2 → 1.",
-    s5: "Mandelbrot|Image en temps d’échappement avec zoom à deux doigts, jusqu’à la limite des nombres 64 bits.",
+    s5: "Mandelbrot|Zoomez dans l’ensemble jusqu’à la limite des nombres 64 bits ; touchez un point pour voir et entendre son orbite et son ensemble de Julia.",
     s6: "Sphère de Riemann|Projection stéréographique : le plan enroulé sur une sphère, l’infini au pôle nord.",
     s7: "Fibration de Hopf|Cercles de la 3-sphère, tournés à travers quatre dimensions.",
     s8: "Jouets de physique|Diagramme de Penrose et cosmologie cyclique conforme ; fentes de Young et choix retardé.",
@@ -116,7 +117,7 @@ const PAGE = { id: "hub", path: "", strings: {
     credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, onLang() {
-  const PAGES = ["pi/", "epicycles/", "lissajous/", "collatz/"];
+  const PAGES = ["pi/", "epicycles/", "lissajous/", "collatz/", "mandelbrot/"];
   const ol = document.getElementById("steps");
   ol.innerHTML = "";
   STEP_KEYS.forEach((k, i) => {

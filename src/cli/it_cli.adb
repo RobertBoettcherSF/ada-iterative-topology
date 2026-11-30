@@ -2,13 +2,16 @@
 --    it --version   version line
 --    it pi          Archimedes' table, human readable
 --    it collatz [n] steps, peak and record holder for some starts (or for n)
+--    it mandelbrot  a text picture of the set and some known points
 --    it raw         the same numbers and traced views through Host_API,
 --                   compared line by line with tests/wasm_raw.js
 with Ada.Command_Line;   use Ada.Command_Line;
 with Ada.Text_IO;        use Ada.Text_IO;
 with Host_API;           use Host_API;
 with Iterative_Topology;
+with Mandelbrot;
 with Raw_Report;
+with Real_Math;
 
 procedure It_Cli is
 
@@ -38,7 +41,7 @@ procedure It_Cli is
 
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | raw");
+      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | mandelbrot | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
@@ -170,6 +173,53 @@ begin
             Show (999, 999_999, 999_999);
          end if;
          Ignore := CZ_Set_Start (0, 0, 27);
+      end;
+   elsif Argument (1) = "mandelbrot" then
+      Put_Line ("Mandelbrot: z -> z^2 + c from z = 0; '#' never escapes (200 steps), else . : + * by escape time");
+      declare
+         use Real_Math;
+         Cols : constant := 72;
+         Rows : constant := 28;
+      begin
+         for R in 0 .. Rows - 1 loop
+            for C in 0 .. Cols - 1 loop
+               declare
+                  Cx : constant Real := -2.2 + 3.0 * (Real (C) + 0.5) / Real (Cols);
+                  Cy : constant Real := 1.2 - 2.4 * (Real (R) + 0.5) / Real (Rows);
+                  N  : constant Mandelbrot.Escape_Count := Mandelbrot.Mandel (Cx, Cy, 200);
+               begin
+                  Put (if N = 0 then '#' elsif N <= 2 then ' ' elsif N <= 4 then '.' elsif N <= 8 then ':'
+                       elsif N <= 20 then '+' else '*');
+               end;
+            end loop;
+            New_Line;
+         end loop;
+         Put_Line ("c                      escapes at step   loop it settles into");
+         declare
+            type Known is record
+               X, Y : Real;
+               Name : String (1 .. 22);
+            end record;
+            List : constant array (1 .. 8) of Known :=
+              [(0.0, 0.0, "0                     "), (-1.0, 0.0, "-1                    "),
+               (-0.1225611668766536, 0.7448617666197442, "rabbit -0.1226+0.7449i"),
+               (-1.75488, 0.0, "mini-brot -1.75488    "), (-1.3107, 0.0, "-1.3107               "),
+               (0.25, 0.0, "0.25 (cusp)           "), (1.0, 0.0, "1                     "),
+               (0.0, 1.0, "i                     ")];
+            P   : Mandelbrot.Period_Count;
+            Cyc : Mandelbrot.Cycle_Points;
+         begin
+            for K of List loop
+               declare
+                  N : constant Mandelbrot.Escape_Count := Mandelbrot.Mandel (K.X, K.Y, 20_000);
+               begin
+                  Mandelbrot.Find_Cycle (K.X, K.Y, P, Cyc);
+                  Put_Line (K.Name & " " & (if N = 0 then "never (inside)    " else Img (N) & [1 .. 18 - Img (N)'Length => ' '])
+                            & (if P > 0 then Img (P) & " point" & (if P = 1 then "" else "s")
+                               elsif N > 0 then "-" else "none found (slow near the edge)"));
+               end;
+            end loop;
+         end;
       end;
    elsif Argument (1) = "raw" then
       Raw_Report.Print;

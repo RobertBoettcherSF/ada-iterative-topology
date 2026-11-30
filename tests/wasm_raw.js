@@ -101,5 +101,31 @@ WebAssembly.instantiate(bytes, { env }).then(({ instance }) => {
     out.push(`cz small steps ${ss} next ${ns} edge ${e.cz_next32(715827882)} ${e.cz_next32(715827883)} ${e.cz_next32(2147483647)} ${e.cz_steps32(2147483647)}`);
   }
   e.cz_set_start(0, 0, 27);
+  e.md_set_size(64, 48);
+  for (let view = 0; view <= 5; view++) {
+    if (view === 0) e.md_home();
+    else if (view <= 3) e.md_preset(view - 1);
+    else if (view === 4) { e.md_preset(2); e.md_zoom_at(16 * 40, 16 * 20, 160); e.md_zoom_at(16 * 30, 16 * 25, 160); }
+    else { e.md_home(); e.md_pan(-337, 211); e.md_zoom_at(16 * 10, 16 * 7, 37); }
+    const iters = e.md_begin();
+    let count = 0, sum = 0n;
+    for (const step of [8, 4, 2, 1]) count += e.md_render(0, 48, step, step === 8 ? 0 : 1);
+    for (let i = 0; i < 64 * 48; i++) sum += BigInt(e.md_pixel(i)) * BigInt(i + 1);
+    e.md_pick(16 * 21 + 5, 16 * 17 + 3);
+    let osum = 0n;
+    for (let i = 0; i < e.md_orbit_len(); i++) osum += BigInt(e.md_orbit_point(i, 0)) * BigInt(i + 1) + BigInt(e.md_orbit_point(i, 1)) * BigInt(i + 2) + BigInt(e.md_orbit_note(i));
+    const c = (w) => `${e.md_coord(w, 3)}:${e.md_coord(w, 2)}.${e.md_coord(w, 1)}.${e.md_coord(w, 0)}`;
+    out.push(`md view ${view} zoom ${e.md_zoom()} iters ${iters} pixels ${count} sum ${sum} centre ${c(0)} ${c(1)} pixel ${e.md_pixel_size(0)}e${e.md_pixel_size(1)}` +
+      ` preview ${e.md_preview(0)} ${e.md_preview(1)} ${e.md_preview(2)} pick ${c(2)} orbit ${e.md_orbit_len()} esc ${e.md_orbit_escaped()} period ${e.md_period()} osum ${osum}`);
+  }
+  e.jl_set_size(48, 48);
+  {
+    let sum = 0n;
+    e.jl_begin();
+    for (const step of [8, 4, 2, 1]) e.jl_render(0, 48, step, step === 8 ? 0 : 1);
+    for (let i = 0; i < 48 * 48; i++) sum += BigInt(e.jl_pixel(i)) * BigInt(i + 1);
+    out.push(`jl last pick sum ${sum}`);
+  }
+  e.md_home(); e.md_set_size(390, 390);
   process.stdout.write(out.join("\n") + "\n");
 });

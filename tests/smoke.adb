@@ -11,6 +11,7 @@ with Pi_Sound;     use Pi_Sound;
 with Epicycles;
 with Lissajous;
 with Collatz;
+with Mandelbrot;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -142,8 +143,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 6 and then Version_Major = 0 and then Version_Minor = 4
-          and then Version_Patch = 0, "versions 0.4, ABI 6");
+   Check (ABI_Version = 7 and then Version_Major = 0 and then Version_Minor = 5
+          and then Version_Patch = 0, "versions 0.5, ABI 7");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -454,6 +455,133 @@ begin
           and then CZ_Next32 (Integer'Last) = -1 and then CZ_Next32 (1_000_000_000) = 500_000_000, "cz_next32");
    Check (CZ_Steps32 (27) = 111 and then CZ_Steps32 (1) = 0 and then CZ_Steps32 (0) = -1, "cz_steps32");
    Check (CZ_Set_Start (0, 0, 27) = 0 and then CZ_Steps = 111, "cz back to 27");
+
+   --  Mandelbrot (v0.5)
+   declare
+      use Mandelbrot;
+      Pts     : Orbit_Points;
+      Last    : Orbit_Index;
+      Esc     : Boolean;
+      Period  : Period_Count;
+      Cyc     : Cycle_Points;
+      Same    : Boolean := True;
+      type Known is record
+         X, Y : Real;
+         P    : Period_Count;
+      end record;
+      type Known_List is array (Positive range <>) of Known;
+      Loops : constant Known_List :=
+        [(0.0, 0.0, 1), (-1.0, 0.0, 2), (-0.12256_11668_76653_6, 0.74486_17666_19744_2, 3), (-1.75488, 0.0, 3),
+         (-1.3107, 0.0, 4), (-0.5, 0.0, 1), (0.3, 0.0, 0), (1.0, 1.0, 0)];
+   begin
+      Check (Mandel (0.0, 0.0, 1_000) = 0 and then Mandel (-1.0, 0.0, 1_000) = 0 and then Mandel (-2.0, 0.0, 1_000) = 0
+             and then Mandel (0.25, 0.0, 1_000) = 0, "0, -1, -2 and 0.25 are inside");
+      Check (Mandel (1.0, 0.0, 1_000) = 3, "1 escapes at step 3 (0, 1, 2, 5)");
+      Check (Mandel (0.0, 1.0, 5_000) = 0 and then not In_Main_Bulbs (0.0, 1.0), "i is inside (0, i, -1 + i, -i, -1 + i, ...)");
+      Check (Mandel (-2.0001, 0.0, 1_000) > 0 and then Mandel (0.26, 0.0, 1_000) > 0 and then Mandel (3.0, 0.0, 10) = 1
+             and then Mandel (0.0, 2.1, 10) = 1, "-2.0001, 0.26, 3 and 2.1i escape");
+      Check (In_Main_Bulbs (0.0, 0.0) and then In_Main_Bulbs (-1.0, 0.0) and then In_Main_Bulbs (-0.9, 0.1) and then In_Main_Bulbs (-0.5, 0.5)
+             and then not In_Main_Bulbs (-0.75, 0.2) and then not In_Main_Bulbs (0.3, 0.0), "main cardioid and period-2 disc");
+      for I in 0 .. 40 loop
+         for J in 0 .. 30 loop
+            declare
+               X : constant Real := -2.2 + 3.0 * Real (I) / 40.0;
+               Y : constant Real := -1.2 + 2.4 * Real (J) / 30.0;
+               E : constant Escape_Count := Escape (0.0, 0.0, X, Y, 2_000);
+            begin
+               Same := Same and then (if In_Main_Bulbs (X, Y) then E = 0 else Mandel (X, Y, 2_000) = E);
+            end;
+         end loop;
+      end loop;
+      Check (Same, "the bulb shortcut never changes an answer (41 x 31 grid, 2,000 iterations)");
+      Check (Escape (0.0, 0.0, -1.0, 0.0, 300) = 0 and then Escape (2.0, 0.0, -1.0, 0.0, 300) = 1
+             and then Escape (0.99, 0.0, 0.0, 0.0, 300) = 0 and then Escape (1.01, 0.0, 0.0, 0.0, 300) > 0,
+             "Julia sets: c = -1 keeps 0, loses 2; c = 0 is the unit disc");
+      Orbit (0.0, 0.0, -1.0, 0.0, Pts, Last, Esc);
+      Check (Last = Max_Orbit and then not Esc and then Pts (1) = (-1.0, 0.0) and then Pts (2) = (0.0, 0.0)
+             and then Pts (Max_Orbit) = (0.0, 0.0), "orbit of -1: 0, -1, 0, -1, ...");
+      Orbit (0.0, 0.0, 1.0, 0.0, Pts, Last, Esc);
+      Check (Esc and then Last = 5 and then Pts (3) = (5.0, 0.0) and then Pts (5) = (677.0, 0.0),
+             "orbit of 1 flies away: 0, 1, 2, 5, 26, 677");
+      for K of Loops loop
+         Find_Cycle (K.X, K.Y, Period, Cyc);
+         Check (Period = K.P, "loop of" & Real'Image (K.X) & Real'Image (K.Y) & ":" & Period'Image);
+      end loop;
+      Find_Cycle (-1.0, 0.0, Period, Cyc);
+      Check (Cyc (1) = (-1.0, 0.0) or else Cyc (1) = (0.0, 0.0), "the loop of -1 is 0, -1");
+      Check (Mandelbrot.Pow2 (0) = 1.0 and then Mandelbrot.Pow2 (16) = 2.0 and then Mandelbrot.Pow2 (8) = 1.4142135623730951
+             and then Mandelbrot.Pow2 (Mandelbrot.Max_Zoom) = 2.0 ** 42, "Pow2");
+      Check (Iterations_For (0) = 200 and then Iterations_For (160) > Iterations_For (16)
+             and then Iterations_For (Mandelbrot.Max_Zoom) = 200 + 3 * 672 + 672 * 672 / 256, "iterations grow with the zoom");
+      Check (Note_Millihertz (-2.0) = 196_000 and then Note_Millihertz (2.0) = 783_991 and then Note_Millihertz (0.0) = 391_995
+             and then Note_Millihertz (-9.0) = 196_000, "notes: Re z from -2 .. 2 over two pentatonic octaves");
+   end;
+
+   --  Host_API Mandelbrot
+   Check (MD_Width = 390 and then MD_Zoom = 0 and then MD_Iterations = 200 and then MD_Presets = 3
+          and then MD_Max_Zoom = 672, "md defaults");
+   Check (MD_Period = 3 and then MD_Orbit_Escaped = 0 and then MD_Orbit_Len = 401, "md picked point: the rabbit, a loop of 3");
+   MD_Set_Size (100, 80);
+   Check (MD_Width = 100 and then MD_Height = 80, "md_set_size");
+   MD_Set_Size (2_000, 2_000);
+   MD_Set_Size (0, 10);
+   Check (MD_Width = 100 and then MD_Height = 80, "md_set_size refuses more than 2,000,000 pixels");
+   declare
+      type Pic is array (0 .. 7_999) of Integer;
+      Full, Passes : Pic;
+      Total : Integer := 0;
+      Iters : constant Integer := MD_Begin;
+   begin
+      Check (Iters = 200 and then MD_Render (0, 80, 1, 0) = 8_000, "md full render: 8,000 pixels");
+      for I in Pic'Range loop
+         Full (I) := MD_Pixel (I);
+      end loop;
+      Total := MD_Render (0, 80, 8, 0) + MD_Render (0, 80, 4, 1) + MD_Render (0, 40, 2, 1) + MD_Render (40, 80, 2, 1)
+               + MD_Render (0, 80, 1, 1);
+      for I in Pic'Range loop
+         Passes (I) := MD_Pixel (I);
+      end loop;
+      Check (Total = 8_000 and then Passes = Full, "passes 8, 4, 2, 1 compute every pixel once and give the full picture");
+      Check (MD_Render (0, 81, 1, 0) = -1 and then MD_Render (0, 80, 3, 0) /= -1 and then MD_Render (0, 80, 17, 0) = -1
+             and then MD_Pixel (8_000) = -1, "md_render and md_pixel bounds");
+      Check (Full (40 * 100 + 50) = 0 and then Full (0) > 0, "home view: centre inside, corner outside");
+   end;
+   --  -1 sits at x = 50 + (-1 + 0.75) / pixel with pixel = max (3.2 / 100, 2.6 / 80) = 0.0325
+   MD_Pick (16 * 50 - Integer (16.0 * 0.25 / 0.0325), 16 * 40);
+   Check (MD_Period = 2 and then MD_Coord (2, 3) = 1 and then MD_Coord (2, 2) = 999 and then MD_Coord (2, 1) = 843_750
+          and then MD_Coord (3, 2) = 0, "md_pick near -1 (-0.99984375): a loop of 2, read back as digits");
+   Check (MD_Orbit_Point (0, 0) = 16 * 50 + Integer (16.0 * 0.75 / 0.0325) and then MD_Orbit_Point (0, 1) = 16 * 40
+          and then MD_Orbit_Note (1) = 293_665 and then MD_Cycle_Note (1) > 0 and then MD_Cycle_Note (3) = -1,
+          "md orbit on screen, notes");
+   MD_Pick (16 * 50 + Integer (16.0 * 1.75 / 0.0325), 16 * 40);
+   Check (MD_Orbit_Escaped = 1 and then MD_Period = 0 and then MD_Orbit_Len = 6 and then MD_Pick_Escape = 2, "md_pick just right of 1 (|z2|^2 > 4): escapes at step 2");
+   MD_Pan (160, 0);
+   Check (MD_Preview (0) = 160 and then MD_Preview (1) = 0 and then MD_Preview (2) = 1_000_000, "md_pan: the old picture moves 10 px");
+   MD_Home;
+   Check (MD_Begin = 200 and then MD_Preview (0) = 0, "md_home");
+   MD_Zoom_At (16 * 20, 16 * 30, 16);
+   Check (MD_Zoom = 16 and then MD_Preview (2) = 2_000_000 and then MD_Preview (0) = 16 * 30 and then MD_Preview (1) = 16 * 10,
+          "md_zoom_at doubles about the finger: the old picture scales x2 about it");
+   for K in 1 .. 10 loop
+      MD_Zoom_At (16 * 50, 16 * 40, 160);
+   end loop;
+   Check (MD_Zoom = 672 and then MD_Pixel_Size (0) = 739 and then MD_Pixel_Size (1) = -15, "md zoom stops at 2^42 (pixel 7.39e-15 at 100 px)");
+   MD_Zoom_At (0, 0, 161);
+   MD_Pan (2_000_000, 0);
+   Check (MD_Zoom = 672, "md refuses out-of-range moves");
+   MD_Preset (2);
+   Check (MD_Zoom = 96 and then MD_Escape_At (16 * 50, 16 * 40) = 0, "mini-brot preset: its centre is inside");
+   MD_Pick (16 * 50, 16 * 40);
+   Check (MD_Period = 3, "the mini-brot's centre loops with period 3");
+   MD_Preset (0);
+   Check (MD_Zoom = 96 and then MD_Coord (0, 3) = 1, "Seahorse Valley preset");
+   MD_Preset (3);
+   Check (MD_Zoom = 96, "md_preset refuses unknown presets");
+   JL_Set_Size (60, 60);
+   Check (JL_Begin = 300 and then JL_Render (0, 60, 1, 0) = 3_600 and then JL_Pixel (30 * 60 + 30) = 0 and then JL_Pixel (0) > 0
+          and then JL_Pixel (3_600) = -1, "Julia set of -1 (last pick: the mini-brot centre): centre inside, corner outside");
+   MD_Home;
+   MD_Set_Size (390, 390);
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

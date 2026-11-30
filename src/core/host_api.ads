@@ -217,4 +217,83 @@ package Host_API is
    function CZ_Steps32 (N : Integer) return Integer
      with Export, Convention => C, External_Name => "cz_steps32";
 
+   --  Item 5, the Mandelbrot set (v0.5). Screen positions in sixteenths of
+   --  a render pixel, zoom in sixteenths of an octave. The page renders in
+   --  passes (step 8, 4, 2, 1; skip = 1 leaves points the last pass made)
+   --  into a buffer of escape counts (0 = inside) that JavaScript reads from
+   --  WebAssembly memory at md_buffer (or one by one with md_pixel).
+   procedure MD_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "md_set_size";
+   function MD_Width return Integer
+     with Export, Convention => C, External_Name => "md_width";
+   function MD_Height return Integer
+     with Export, Convention => C, External_Name => "md_height";
+   procedure MD_Home
+     with Export, Convention => C, External_Name => "md_home";
+   function MD_Presets return Integer
+     with Export, Convention => C, External_Name => "md_presets";
+   procedure MD_Preset (I : Integer)
+     with Export, Convention => C, External_Name => "md_preset";
+   procedure MD_Pan (Dx, Dy : Integer)
+     with Export, Convention => C, External_Name => "md_pan";
+   procedure MD_Zoom_At (Px, Py, D : Integer)
+     with Export, Convention => C, External_Name => "md_zoom_at";
+   function MD_Zoom return Integer
+     with Export, Convention => C, External_Name => "md_zoom";
+   function MD_Max_Zoom return Integer
+     with Export, Convention => C, External_Name => "md_max_zoom";
+   function MD_Iterations return Integer
+     with Export, Convention => C, External_Name => "md_iterations";
+   --  Start a render of the current view (returns its iteration limit).
+   function MD_Begin return Integer
+     with Export, Convention => C, External_Name => "md_begin";
+   function MD_Render (Y0, Y1, Step, Skip : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_render";
+   function MD_Buffer return Integer
+     with Export, Convention => C, External_Name => "md_buffer";
+   function MD_Pixel (I : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_pixel";
+   --  Where the rendered picture sits in the current view: 0, 1 its centre
+   --  offset (1/16 px), 2 its scale times 1e6.
+   function MD_Preview (Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_preview";
+   --  Coordinates as digits: which 0 centre x, 1 centre y, 2 picked x,
+   --  3 picked y; parts 0 .. 2 of round (|v| * 1e15) in base 10^6, 3 the sign.
+   function MD_Coord (Which, Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_coord";
+   --  Pixel size: 0 mantissa (100 .. 999), 1 exponent.
+   function MD_Pixel_Size (Part : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_pixel_size";
+   function MD_Escape_At (Px, Py : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_escape_at";
+   --  Pick the point under (Px, Py): its orbit, loop and notes.
+   procedure MD_Pick (Px, Py : Integer)
+     with Export, Convention => C, External_Name => "md_pick";
+   function MD_Orbit_Len return Integer
+     with Export, Convention => C, External_Name => "md_orbit_len";
+   function MD_Orbit_Escaped return Integer
+     with Export, Convention => C, External_Name => "md_orbit_escaped";
+   function MD_Orbit_Point (I, Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_orbit_point";
+   function MD_Orbit_Note (I : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_orbit_note";
+   --  Escape time of the picked point (0 = inside) at the current limit.
+   function MD_Pick_Escape return Integer
+     with Export, Convention => C, External_Name => "md_pick_escape";
+   function MD_Period return Integer
+     with Export, Convention => C, External_Name => "md_period";
+   function MD_Cycle_Note (I : Integer) return Integer
+     with Export, Convention => C, External_Name => "md_cycle_note";
+   --  The Julia set of the picked point, in its own buffer (fixed view).
+   procedure JL_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "jl_set_size";
+   function JL_Begin return Integer
+     with Export, Convention => C, External_Name => "jl_begin";
+   function JL_Render (Y0, Y1, Step, Skip : Integer) return Integer
+     with Export, Convention => C, External_Name => "jl_render";
+   function JL_Buffer return Integer
+     with Export, Convention => C, External_Name => "jl_buffer";
+   function JL_Pixel (I : Integer) return Integer
+     with Export, Convention => C, External_Name => "jl_pixel";
+
 end Host_API;

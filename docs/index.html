@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<meta name="stamp" content="v0.3.1 b20261130-1209 7783cc2">
+<meta name="stamp" content="v0.4 b20261130-1357 5c57ef2">
 <meta name="description" content="The mathematical arc of The Point at Infinity, step by step, in Plain Ada and WebAssembly.">
 <title>ada-iterative-topology — The Point at Infinity in Plain Ada</title>
 <style>
@@ -178,7 +178,7 @@ const PAGE = { id: "hub", path: "", strings: {
     credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, onLang() {
-  const PAGES = ["pi/", "epicycles/", "lissajous/"];
+  const PAGES = ["pi/", "epicycles/", "lissajous/", "collatz/"];
   const ol = document.getElementById("steps");
   ol.innerHTML = "";
   STEP_KEYS.forEach((k, i) => {

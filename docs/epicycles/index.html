@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="v0.2 b20261130-0058 2f218f3">
+<meta name="description" content="Fourier epicycles: up to 401 turning circles draw the infinity sign. Plain Ada in WebAssembly, step 2 of The Point at Infinity.">
+<title>2 · Fourier epicycles — ada-iterative-topology</title>
+<style>
+/* Shared page shell (hub and item pages): mobile first, 320 px and up. */
+:root { --bg: #0f1420; --panel: #182033; --ink: #e8ecf4; --dim: #9aa6bd; --accent: #7cc4ff; --warm: #ffb36b; --ok: #8be08b; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+a { color: var(--accent); }
+@media (max-width: 600px) { header.bar { position: static !important; } }
+header.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; background: var(--panel); position: sticky; top: 0; z-index: 5; }
+header.bar h1 { font-size: 1.05rem; margin: 0 auto 0 0; flex: 1 1 140px; }
+header.bar h1 a { color: inherit; text-decoration: none; }
+.tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+button, .btn { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid #3a4766; background: #24304a;
+  color: var(--ink); font: inherit; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+button:active { background: #31415f; }
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flag { width: 44px; height: 44px; padding: 10px 6px !important; display: inline-flex; align-items: center; justify-content: center; background: none; border-color: transparent; }
+.flag svg { width: 30px; height: 20px; display: block; border: 1px solid #000; }
+.flag[aria-pressed="true"] { border-color: var(--ink); }
+main { max-width: 860px; margin: 0 auto; padding: 10px; }
+.lead { font-size: 1.08rem; margin: 6px 0 12px; }
+footer { max-width: 860px; margin: 18px auto 0; padding: 12px 10px 28px; color: var(--dim); font-size: .88rem; border-top: 1px solid #2a3550; }
+.stamp { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; color: var(--dim); word-break: break-all; }
+details { background: var(--panel); border-radius: 12px; padding: 0 12px; margin: 12px 0; }
+details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+details[open] { padding-bottom: 10px; }
+.banner { background: #3b2f12; color: #ffe2a8; padding: 8px 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.banner[hidden], .modal[hidden] { display: none !important; }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
+.modal .box { background: var(--panel); border-radius: 14px; padding: 14px; width: min(460px, 100%); }
+.modal textarea { width: 100%; min-height: 90px; font: inherit; border-radius: 8px; border: 1px solid #3a4766; background: #0f1420; color: var(--ink); padding: 8px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+.tapbar { max-width: 860px; margin: 8px auto 0; padding: 0 10px; }
+.tapsound { width: 100%; min-height: 56px; font-size: 1.1rem; font-weight: 700; background: #1f4a6e; border-color: var(--accent); }
+.tapsound.done { min-height: 44px; font-size: 1rem; font-weight: 400; background: #24304a; border-color: #3a4766; }
+.taphelp { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.taphelp[hidden] { display: none; }
+
+.stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+#cv { display: block; width: 100%; touch-action: none; }
+.hint { position: absolute; left: 8px; bottom: 6px; right: 8px; font-size: .78rem; color: var(--dim); pointer-events: none; }
+.legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.zoomtag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; }
+.curves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0 6px; }
+.curves button { padding: 0 4px; }
+@media (max-width: 359px) { .curves { grid-template-columns: repeat(2, 1fr); } }
+.curves button[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.controls { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; align-items: center; margin: 8px 0 4px; }
+.controls button { font-size: 1.4rem; font-weight: 700; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
+.count { text-align: center; font-size: 1.25rem; font-weight: 700; margin: 2px 0 8px; }
+.playrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px; align-items: center; }
+.playrow label { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--dim); font-size: .9rem; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout .v { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; color: var(--ok); }
+.readout .lbl { font-size: .85rem; color: var(--dim); }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.capnote { text-align: center; margin: 0 0 8px; }
+.capnote[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="newer" class="banner" hidden><span data-t="newer"></span> <span id="newer-stamp" class="mono"></span><button id="newer-reload" data-t="reload"></button></div>
+<div id="crash" class="banner" hidden><span data-t="crash"></span><button id="crash-ok" data-t="dismiss"></button></div>
+<header class="bar">
+  <h1><a href="../" data-t="title"></a></h1>
+  <div class="tools">
+    <button class="flag" data-lang="en-GB" title="English" aria-label="English"><svg viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0 0l60 30M60 0L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30M60 0L0 30" stroke="#C8102E" stroke-width="2"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" stroke-width="6"/></svg></button>
+    <button class="flag" data-lang="de" title="Deutsch" aria-label="Deutsch"><svg viewBox="0 0 5 3"><rect width="5" height="1" fill="#000"/><rect y="1" width="5" height="1" fill="#D00"/><rect y="2" width="5" height="1" fill="#FFCE00"/></svg></button>
+    <button class="flag" data-lang="es" title="Español" aria-label="Español"><svg viewBox="0 0 4 3"><rect width="4" height="3" fill="#AA151B"/><rect y=".75" width="4" height="1.5" fill="#F1BF00"/></svg></button>
+    <button class="flag" data-lang="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2"><rect width="1" height="2" fill="#002395"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#ED2939"/></svg></button>
+    <button id="sound" aria-pressed="false"></button>
+    <button id="debug" data-t="debug"></button>
+  </div>
+</header>
+<div class="tapbar"><button id="tap-sound" class="tapsound"></button><p id="tap-help" class="taphelp" hidden></p></div>
+
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="turning circles drawing a curve"></canvas>
+    <div class="legend"><span><i style="background:#7c8aa8"></i><span data-t="legendCircles"></span></span><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendTrace"></span></span><span style="color:#5d6b86"><i style="background:#3d4a63"></i><span data-t="legendTarget"></span></span></div>
+    <div class="zoomtag" id="zoomtag"></div>
+    <div class="hint" data-t="hint"></div>
+  </div>
+  <div class="curves" role="group" aria-label="curve">
+    <button class="curve" data-curve="0" data-t="infinity"></button>
+    <button class="curve" data-curve="1" data-t="square"></button>
+    <button class="curve" data-curve="2" data-t="heart"></button>
+    <button class="curve" data-curve="3" data-t="star"></button>
+  </div>
+  <div class="controls">
+    <button id="minus" aria-label="fewer circles">−</button>
+    <input id="k" type="range" min="1" max="401" step="1" value="401" aria-label="circles">
+    <button id="plus" aria-label="more circles">+</button>
+  </div>
+  <div class="count" id="count"></div>
+  <p class="note capnote" id="capnote" data-t="phoneCap" hidden></p>
+  <div class="playrow">
+    <button id="play"></button>
+    <label><span data-t="speed"></span><input id="speed" type="range" min="1" max="10" step="1" value="3" aria-label="speed"></label>
+  </div>
+  <div class="readout" aria-live="polite">
+    <div class="lbl" id="errlbl"></div><div class="v" id="err"></div>
+    <p class="note" id="errnote"></p>
+  </div>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<div id="report" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="rp-title">
+  <div class="box">
+    <h2 id="rp-title" data-t="rpTitle" style="margin-top:0;font-size:1.1rem"></h2>
+    <label for="expect" data-t="rpPrompt"></label>
+    <textarea id="expect"></textarea>
+    <p class="stamp stamp-text"></p>
+    <div class="row"><button id="rp-download" data-t="download"></button><button id="rp-cancel" data-t="cancel"></button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const PAGE = { id: "epicycles", path: "epicycles/", strings: {
+  "en-GB": {
+    title: "2 · Fourier epicycles",
+    lead: "Circles turning on circles can draw any closed curve. Ada splits the curve into 401 turning circles, largest first; add them one by one and watch the drawing lock onto the shape.",
+    hint: "Pinch or wheel to zoom about the centre · double-tap to fit",
+    infinity: "∞ Infinity", square: "Square", heart: "Heart", star: "Star",
+    count: "{k} circles", one: "1 circle", play: "▶ Play", pause: "⏸ Pause", speed: "Speed",
+    legendCircles: "circles", legendTrace: "drawing", legendTarget: "target", zoom: "zoom ×{z}",
+    errLabel: "Largest gap between the drawing and the curve with {k}:",
+    errValue: "{v} of the drawing's half-size", exact: "below 10⁻¹² (exact up to rounding)",
+    errNote: "Every curve is a sum of turning circles; the big ones give the shape, the small ones the corners.",
+    phoneCap: "On a phone the slider stops at {m} circles; a wider screen goes to 401.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>Take 401 points z<sub>0</sub> … z<sub>400</sub> around the curve and treat each as a complex number. The discrete Fourier transform gives one coefficient per frequency f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Each coefficient is a circle of radius |c<sub>f</sub>| that turns f times per loop; chained end to end, the 401 circles pass through every sample exactly (a test checks the error is below 10⁻¹²).</p><p>Ada sorts the circles by size and draws the first k of them, so the error number shows how fast the shape is captured. The heart is a sum of only nine frequencies, so ten circles already draw it exactly; the square and the star need many small circles for their corners.</p><p>No maths library: sine and cosine are Ada code (range reduction by π/2, then short polynomials), using only + − × ÷, so the browser (WebAssembly) and the native program agree to the last bit; a test compares them. The page talks to Ada in integers only (package Host_API); JavaScript draws and plays sound. After you press “Tap for sound”, the tone follows the tip's distance from the centre and a click marks each closed loop.</p>",
+    credit: "Step 2 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> and <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "2 · Fourier-Epizyklen",
+    lead: "Kreise, die auf Kreisen kreisen, können jede geschlossene Kurve zeichnen. Ada zerlegt die Kurve in 401 kreisende Kreise, die größten zuerst; nimm sie nach und nach dazu und sieh zu, wie die Zeichnung die Form trifft.",
+    hint: "Zwei Finger oder Mausrad zoomen um die Mitte · Doppeltippen passt ein",
+    infinity: "∞ Unendlich", square: "Quadrat", heart: "Herz", star: "Stern",
+    count: "{k} Kreise", one: "1 Kreis", play: "▶ Abspielen", pause: "⏸ Pause", speed: "Tempo",
+    legendCircles: "Kreise", legendTrace: "Zeichnung", legendTarget: "Ziel", zoom: "Zoom ×{z}",
+    errLabel: "Größter Abstand zwischen Zeichnung und Kurve mit {k}:",
+    errValue: "{v} der halben Zeichnungsgröße", exact: "unter 10⁻¹² (exakt bis auf Rundung)",
+    errNote: "Jede Kurve ist eine Summe kreisender Kreise; die großen geben die Form, die kleinen die Ecken.",
+    phoneCap: "Auf dem Handy endet der Regler bei {m} Kreisen; ein breiterer Bildschirm geht bis 401.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Nimm 401 Punkte z<sub>0</sub> … z<sub>400</sub> auf der Kurve als komplexe Zahlen. Die diskrete Fourier-Transformation liefert einen Koeffizienten je Frequenz f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Jeder Koeffizient ist ein Kreis mit Radius |c<sub>f</sub>|, der sich f-mal pro Runde dreht; aneinandergehängt laufen die 401 Kreise exakt durch jeden Messpunkt (ein Test prüft: Fehler unter 10⁻¹²).</p><p>Ada sortiert die Kreise nach Größe und zeichnet die ersten k; die Fehlerzahl zeigt, wie schnell die Form getroffen wird. Das Herz ist eine Summe von nur neun Frequenzen, zehn Kreise zeichnen es schon exakt; Quadrat und Stern brauchen viele kleine Kreise für ihre Ecken.</p><p>Keine Mathe-Bibliothek: Sinus und Kosinus sind Ada-Code (Reduktion um π/2, dann kurze Polynome), nur mit + − × ÷, daher stimmen Browser (WebAssembly) und natives Programm bis aufs letzte Bit überein; ein Test vergleicht sie. Die Seite spricht mit Ada nur in ganzen Zahlen (Paket Host_API); JavaScript zeichnet und spielt Ton. Nach „Für Ton tippen“ folgt der Ton dem Abstand der Spitze von der Mitte, und ein Klick markiert jede geschlossene Runde.</p>",
+    credit: "Schritt 2 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> und <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "2 · Epiciclos de Fourier",
+    lead: "Círculos que giran sobre círculos pueden dibujar cualquier curva cerrada. Ada divide la curva en 401 círculos giratorios, los mayores primero; añádelos uno a uno y mira cómo el dibujo se ajusta a la forma.",
+    hint: "Pellizca o usa la rueda para ampliar desde el centro · doble toque para encajar",
+    infinity: "∞ Infinito", square: "Cuadrado", heart: "Corazón", star: "Estrella",
+    count: "{k} círculos", one: "1 círculo", play: "▶ Reproducir", pause: "⏸ Pausa", speed: "Velocidad",
+    legendCircles: "círculos", legendTrace: "dibujo", legendTarget: "objetivo", zoom: "zoom ×{z}",
+    errLabel: "Mayor distancia entre el dibujo y la curva con {k}:",
+    errValue: "{v} del medio tamaño del dibujo", exact: "menos de 10⁻¹² (exacto salvo redondeo)",
+    errNote: "Toda curva es una suma de círculos giratorios; los grandes dan la forma, los pequeños las esquinas.",
+    phoneCap: "En un móvil el control se detiene en {m} círculos; una pantalla más ancha llega a 401.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>Toma 401 puntos z<sub>0</sub> … z<sub>400</sub> de la curva como números complejos. La transformada discreta de Fourier da un coeficiente por frecuencia f = −200 … 200: <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Cada coeficiente es un círculo de radio |c<sub>f</sub>| que gira f veces por vuelta; encadenados, los 401 círculos pasan exactamente por cada muestra (una prueba comprueba un error menor que 10⁻¹²).</p><p>Ada ordena los círculos por tamaño y dibuja los k primeros; el número de error muestra lo rápido que se captura la forma. El corazón es una suma de solo nueve frecuencias, así que diez círculos ya lo dibujan exacto; el cuadrado y la estrella necesitan muchos círculos pequeños para sus esquinas.</p><p>Sin biblioteca matemática: seno y coseno son código Ada (reducción por π/2 y polinomios cortos), solo con + − × ÷, así que el navegador (WebAssembly) y el programa nativo coinciden hasta el último bit; una prueba los compara. La página habla con Ada solo con enteros (paquete Host_API); JavaScript dibuja y suena. Tras pulsar «Toca para activar el sonido», el tono sigue la distancia de la punta al centro y un clic marca cada vuelta cerrada.</p>",
+    credit: "Paso 2 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> y <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "2 · Épicycles de Fourier",
+    lead: "Des cercles qui tournent sur des cercles peuvent dessiner toute courbe fermée. Ada découpe la courbe en 401 cercles tournants, les plus grands d’abord ; ajoutez-les un à un et regardez le dessin épouser la forme.",
+    hint: "Pincer ou molette pour zoomer autour du centre · double tap pour ajuster",
+    infinity: "∞ Infini", square: "Carré", heart: "Cœur", star: "Étoile",
+    count: "{k} cercles", one: "1 cercle", play: "▶ Lecture", pause: "⏸ Pause", speed: "Vitesse",
+    legendCircles: "cercles", legendTrace: "dessin", legendTarget: "cible", zoom: "zoom ×{z}",
+    errLabel: "Plus grand écart entre le dessin et la courbe avec {k} :",
+    errValue: "{v} de la demi-taille du dessin", exact: "sous 10⁻¹² (exact à l’arrondi près)",
+    errNote: "Toute courbe est une somme de cercles tournants ; les grands donnent la forme, les petits les coins.",
+    phoneCap: "Sur un téléphone, le curseur s’arrête à {m} cercles ; un écran plus large va jusqu’à 401.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Prenez 401 points z<sub>0</sub> … z<sub>400</sub> de la courbe comme nombres complexes. La transformée de Fourier discrète donne un coefficient par fréquence f = −200 … 200 : <code>c<sub>f</sub> = (1/401) · Σ z<sub>n</sub> · e<sup>−2πi·f·n/401</sup></code>. Chaque coefficient est un cercle de rayon |c<sub>f</sub>| qui tourne f fois par tour ; mis bout à bout, les 401 cercles passent exactement par chaque point (un test vérifie une erreur sous 10⁻¹²).</p><p>Ada trie les cercles par taille et dessine les k premiers ; le nombre d’erreur montre à quelle vitesse la forme est saisie. Le cœur est une somme de neuf fréquences seulement : dix cercles le dessinent déjà exactement ; le carré et l’étoile demandent beaucoup de petits cercles pour leurs coins.</p><p>Pas de bibliothèque mathématique : sinus et cosinus sont du code Ada (réduction par π/2 puis polynômes courts), avec seulement + − × ÷, si bien que le navigateur (WebAssembly) et le programme natif concordent au dernier bit ; un test les compare. La page parle à Ada en entiers seulement (paquet Host_API) ; JavaScript dessine et joue le son. Après « Touchez pour le son », la tonalité suit la distance de la pointe au centre et un clic marque chaque tour bouclé.</p>",
+    credit: "Étape 2 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Fourier_series\">Fourier series</a> et <a href=\"https://en.wikipedia.org/wiki/Deferent_and_epicycle\">Deferent and epicycle</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.EP && EP.ready ? { curve: EP.e.ep_curve(), circles: EP.e.ep_k(), max_circles: maxK(), playing: EP.playing,
+    speed: Number(speedIn.value), zoom_step: EP.e.ep_zoom_step(), tone: !!EP.tone, canvas: [EP.w, EP.h] } : {}) };
+</script>
+<script>
+// Shared page shell: languages (D-025), sound toggle, reduced motion, stamp
+// and version check (D-005), Debug button + F9 light report (D-009) with a
+// crash notice after reload. Each page defines PAGE = { id, strings, settings() }.
+"use strict";
+const REPO = "RobertBoettcherSF/ada-iterative-topology";
+const STAMP = document.querySelector("meta[name=stamp]").content;
+const store = {
+  get(k, d) { try { const v = localStorage.getItem("it." + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("it." + k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
+};
+const LOG = { errors: [], events: [], started: Date.now(), frames: 0, fpsSamples: [] };
+function event(name, data) { LOG.events.push({ t: Date.now() - LOG.started, name, ...(data || {}) }); if (LOG.events.length > 80) LOG.events.shift(); }
+function recordError(msg, file, line, col) {
+  LOG.errors.push({ t: Date.now() - LOG.started, msg: String(msg), file: file || "", line: line || 0, col: col || 0 });
+  store.set("crash", { stamp: STAMP, page: PAGE.id, when: new Date().toISOString(), msg: String(msg), file: file || "", line: line || 0 });
+}
+window.addEventListener("error", (e) => recordError(e.message, e.filename, e.lineno, e.colno));
+window.addEventListener("unhandledrejection", (e) => recordError("unhandled rejection: " + (e.reason && e.reason.stack || e.reason)));
+
+const SHELL_STRINGS = {
+  "en-GB": { tapSound: "Tap for sound", tapAgain: "Sound on · tap to test again", tapHelp: "Hear nothing? Turn the volume up and check the ring/silent switch, then press Debug and download a report.", sound: "Sound", soundOff: "Sound off", debug: "Debug", rpTitle: "Debug report (F9)", rpPrompt: "What did you expect? (optional)",
+    download: "Download", cancel: "Cancel", newer: "A newer version is online:", reload: "Load it",
+    crash: "The last visit hit an error. Press Debug to download a report.", dismiss: "OK" },
+  de: { tapSound: "Für Ton tippen", tapAgain: "Ton an · zum Testen erneut tippen", tapHelp: "Nichts zu hören? Lauter stellen, den Klingel-/Lautlos-Schalter prüfen, dann Debug drücken und einen Bericht herunterladen.", sound: "Ton", soundOff: "Ton aus", debug: "Debug", rpTitle: "Debug-Bericht (F9)", rpPrompt: "Was hast du erwartet? (optional)",
+    download: "Herunterladen", cancel: "Abbrechen", newer: "Eine neuere Version ist online:", reload: "Laden",
+    crash: "Beim letzten Besuch trat ein Fehler auf. Debug lädt einen Bericht herunter.", dismiss: "OK" },
+  es: { tapSound: "Toca para activar el sonido", tapAgain: "Sonido activado · toca para probar otra vez", tapHelp: "¿No oyes nada? Sube el volumen y revisa el interruptor de silencio; luego pulsa Debug y descarga un informe.", sound: "Sonido", soundOff: "Sin sonido", debug: "Debug", rpTitle: "Informe de depuración (F9)", rpPrompt: "¿Qué esperabas? (opcional)",
+    download: "Descargar", cancel: "Cancelar", newer: "Hay una versión más reciente:", reload: "Cargar",
+    crash: "La última visita tuvo un error. Pulsa Debug para descargar un informe.", dismiss: "OK" },
+  fr: { tapSound: "Touchez pour le son", tapAgain: "Son activé · touchez pour retester", tapHelp: "Rien entendu ? Montez le volume, vérifiez le bouton sonnerie/silencieux, puis touchez Debug et téléchargez un rapport.", sound: "Son", soundOff: "Son coupé", debug: "Debug", rpTitle: "Rapport de débogage (F9)", rpPrompt: "Qu’attendiez-vous ? (facultatif)",
+    download: "Télécharger", cancel: "Annuler", newer: "Une version plus récente est en ligne :", reload: "Charger",
+    crash: "La dernière visite a rencontré une erreur. Debug télécharge un rapport.", dismiss: "OK" },
+};
+const LANGS = ["en-GB", "de", "es", "fr"];
+function pickLang() {
+  const q = new URLSearchParams(location.search).get("lang");
+  if (LANGS.includes(q)) return q;
+  const s = store.get("lang", null);
+  if (LANGS.includes(s)) return s;
+  const n = (navigator.language || "en").slice(0, 2);
+  return { de: "de", es: "es", fr: "fr" }[n] || "en-GB";
+}
+let lang = pickLang();
+function t(key) { const p = PAGE.strings[lang] || PAGE.strings["en-GB"]; const s = SHELL_STRINGS[lang];
+  return (p && p[key]) ?? (s && s[key]) ?? PAGE.strings["en-GB"][key] ?? SHELL_STRINGS["en-GB"][key] ?? key; }
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll("[data-th]").forEach((el) => { el.innerHTML = t(el.dataset.th); });
+  document.querySelectorAll(".flag").forEach((f) => f.setAttribute("aria-pressed", String(f.dataset.lang === lang)));
+  updateSoundButton();
+  updateTapButton();
+  if (PAGE.onLang) PAGE.onLang();
+}
+document.querySelectorAll(".flag").forEach((f) => f.addEventListener("click", () => {
+  lang = f.dataset.lang; store.set("lang", lang); event("lang", { lang }); applyLang(); chime(lang);
+}));
+
+// Sound (v0.1.2). iPhone Safari rules handled here:
+// - an AudioContext only starts inside a user gesture (touchend, click, key;
+//   not pointerdown), so it is created there, never at load, and resumed with a
+//   silent buffer on every later gesture until it runs ("interrupted" too);
+// - Web Audio is "ambient" by default and the ring/silent switch mutes it, while
+//   HTML media is "playback": navigator.audioSession.type = "playback" (Safari
+//   16.4+) is set right before we make a sound, and the big "Tap for sound"
+//   button also plays a tiny generated WAV through an <audio> element in the
+//   same gesture (older iOS);
+// - old Safari only has webkitAudioContext.
+// Outcomes go into the F9 report (AUDIO.test).
+let soundOn = store.get("sound", true);
+const AUDIO = { ctx: null, master: null, unlocked: false, last: "", count: 0, created_by: "",
+  ios: /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1),
+  prefixed: !window.AudioContext && !!window.webkitAudioContext, test: null, taps: 0, html: null };
+window.AUDIO = AUDIO;
+function playbackSession() { try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch (e) { /* ignore */ } }
+function ensureAudio(by) {
+  if (AUDIO.ctx) return AUDIO.ctx;
+  try {
+    const C = window.AudioContext || window.webkitAudioContext;
+    AUDIO.ctx = new C();
+    AUDIO.created_by = by || "";
+    AUDIO.master = AUDIO.ctx.createGain();
+    AUDIO.master.gain.value = soundOn ? 1 : 0;
+    AUDIO.master.connect(AUDIO.ctx.destination);
+    AUDIO.ctx.onstatechange = () => { event("audio_state", { state: AUDIO.ctx.state }); if (AUDIO.ctx.state === "running") AUDIO.unlocked = true; };
+  } catch (e) { AUDIO.ctx = null; recordError("AudioContext unavailable: " + e); }
+  return AUDIO.ctx;
+}
+function kick(c) {   // inside a gesture: silent buffer + resume
+  if (!c || c.state === "running" || c.state === "closed") return;
+  try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) { /* ignore */ }
+  try { const r = c.resume(); if (r && r.then) r.then(() => { if (c.state === "running") AUDIO.unlocked = true; }).catch(() => {}); } catch (e) { /* ignore */ }
+}
+function unlockAudio(e) { kick(ensureAudio(e ? e.type : "")); }
+["touchend", "click", "keydown"].forEach((t) => window.addEventListener(t, unlockAudio, { capture: true, passive: true }));
+document.addEventListener("visibilitychange", () => {
+  if (!AUDIO.ctx) return;
+  (document.hidden ? AUDIO.ctx.suspend() : AUDIO.ctx.resume()).catch(() => {});  // rejects when leaving the page
+});
+// Run fn(ctx, t0) once audio runs; dropped when sound is off or the tab hidden.
+function withAudio(label, fn) {
+  if (!soundOn || document.hidden) return;
+  const c = AUDIO.ctx;   // made by unlockAudio on the first gesture
+  if (!c) return;
+  playbackSession();
+  const go = () => { if (c.state === "running") { fn(c, c.currentTime + 0.01); AUDIO.last = label; AUDIO.count++; } };
+  if (c.state === "running") go(); else c.resume().then(go).catch(() => {});
+}
+function tone(c, t0, freq, dur, type, peak) {
+  const o = c.createOscillator(), g = c.createGain();
+  o.type = type || "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(peak || 0.05, t0 + Math.min(0.02, dur / 4));
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g); g.connect(AUDIO.master); o.start(t0); o.stop(t0 + dur + 0.02);
+}
+function blip(freq) { withAudio("blip", (c, t0) => tone(c, t0, freq || 520, 0.12, "sine", 0.05)); }
+function note(label, freq) { withAudio(label, (c, t0) => tone(c, t0, freq, 0.22, "triangle", 0.12)); }
+// A short chime per language: a major triad on its own root.
+const CHIMES = { "en-GB": [523.25, 659.25, 783.99], de: [587.33, 739.99, 880.0], es: [659.25, 830.61, 987.77], fr: [698.46, 880.0, 1046.5] };
+function chime(l) { withAudio("chime:" + l, (c, t0) => (CHIMES[l] || CHIMES["en-GB"]).forEach((f, i) => tone(c, t0 + i * 0.09, f, 0.35, "sine", 0.045))); }
+
+// A 0.3 s 440 Hz WAV (16-bit mono, 22,050 Hz) as a data URI, for <audio>.
+function testWav() {
+  const rate = 22050, n = Math.round(rate * 0.3), buf = new DataView(new ArrayBuffer(44 + 2 * n));
+  const str = (o, x) => { for (let i = 0; i < x.length; i++) buf.setUint8(o + i, x.charCodeAt(i)); };
+  str(0, "RIFF"); buf.setUint32(4, 36 + 2 * n, true); str(8, "WAVEfmt "); buf.setUint32(16, 16, true);
+  buf.setUint16(20, 1, true); buf.setUint16(22, 1, true); buf.setUint32(24, rate, true); buf.setUint32(28, 2 * rate, true);
+  buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); str(36, "data"); buf.setUint32(40, 2 * n, true);
+  for (let i = 0; i < n; i++) {
+    const env = Math.min(1, i / 400, (n - i) / 1200);
+    buf.setInt16(44 + 2 * i, Math.round(0.35 * 32767 * env * Math.sin(2 * Math.PI * 440 * i / rate)), true);
+  }
+  let bin = ""; const u = new Uint8Array(buf.buffer);
+  for (let i = 0; i < u.length; i += 4096) bin += String.fromCharCode.apply(null, u.subarray(i, i + 4096));
+  return "data:audio/wav;base64," + btoa(bin);
+}
+try { AUDIO.html = new Audio(testWav()); AUDIO.html.preload = "auto"; } catch (e) { AUDIO.html = null; }
+
+// The big button: everything below runs synchronously inside the gesture.
+const tapBtn = document.getElementById("tap-sound");
+let lastTapSound = -1e9;
+function tapForSound(ev) {
+  const now = performance.now();
+  if (now - lastTapSound < 700) return;   // touchend then click: once
+  lastTapSound = now; AUDIO.taps++;
+  if (!soundOn) { soundOn = true; store.set("sound", true); updateSoundButton(); }
+  playbackSession();
+  const before = AUDIO.ctx ? AUDIO.ctx.state : "none";
+  const c = ensureAudio("tap-sound:" + ev.type);
+  const test = { trigger: ev.type, session_type: navigator.audioSession ? navigator.audioSession.type : "unsupported",
+    state_before: before, state_after: "", state_later: "", sample_rate: 0, web_audio_tone: false, html_play: "not tried" };
+  if (c) {
+    kick(c);
+    if (AUDIO.master) AUDIO.master.gain.value = 1;
+    try {   // straight to the destination, not waiting for resume()
+      const o = c.createOscillator(), g = c.createGain(), t0 = c.currentTime;
+      o.frequency.value = 440; g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.3, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.3);
+      o.connect(g); g.connect(c.destination); o.start(t0); o.stop(t0 + 0.32);
+      test.web_audio_tone = true;
+    } catch (e) { test.web_audio_tone = "error: " + (e && e.name); }
+    test.state_after = c.state; test.sample_rate = c.sampleRate;
+  }
+  if (AUDIO.html) {
+    try {
+      AUDIO.html.currentTime = 0;
+      const p = AUDIO.html.play();
+      test.html_play = "pending";
+      if (p && p.then) p.then(() => { test.html_play = "resolved"; updateTapButton(); }, (e) => { test.html_play = "rejected: " + (e && e.name || e); updateTapButton(); });
+      else test.html_play = "played (no promise)";
+    } catch (e) { test.html_play = "threw: " + (e && e.name); }
+  }
+  AUDIO.test = test; AUDIO.last = "test-tone"; AUDIO.count++;
+  setTimeout(() => { test.state_later = AUDIO.ctx ? AUDIO.ctx.state : "none"; if (test.state_later === "running") AUDIO.unlocked = true; updateTapButton(); }, 500);
+  event("tap_sound", { state_before: before, state_after: test.state_after });
+  updateTapButton();
+}
+function updateTapButton() {
+  if (!tapBtn) return;
+  const ok = AUDIO.test && (AUDIO.test.state_later === "running" || AUDIO.test.html_play === "resolved");
+  tapBtn.textContent = ok ? "🔊 " + t("tapAgain") : "🔈 " + t("tapSound");
+  tapBtn.classList.toggle("done", !!ok);
+  const help = document.getElementById("tap-help");
+  if (help) { help.textContent = t("tapHelp"); help.hidden = !(ok && AUDIO.ios); }
+}
+if (tapBtn) { tapBtn.addEventListener("touchend", tapForSound); tapBtn.addEventListener("click", tapForSound); }
+
+const soundBtn = document.getElementById("sound");
+function updateSoundButton() { soundBtn.textContent = soundOn ? "🔊 " + t("sound") : "🔇 " + t("soundOff"); soundBtn.setAttribute("aria-pressed", String(!soundOn)); }
+soundBtn.addEventListener("click", () => {
+  soundOn = !soundOn; store.set("sound", soundOn); event("sound", { on: soundOn }); updateSoundButton();
+  if (AUDIO.master) AUDIO.master.gain.setTargetAtTime(soundOn ? 1 : 0, AUDIO.ctx.currentTime, 0.02);
+  blip(440);
+});
+
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// FPS: frames actually drawn per second, sampled each second.
+function countFrame() { LOG.frames++; }
+setInterval(() => { LOG.fpsSamples.push(LOG.frames); LOG.frames = 0; if (LOG.fpsSamples.length > 60) LOG.fpsSamples.shift(); }, 1000);
+
+// F9 light report (D-009): settings, fps, errors; stamp in name and body (D-005).
+const modal = document.getElementById("report");
+function openReport() { event("report_open"); modal.hidden = false; document.getElementById("expect").focus(); }
+function downloadReport() {
+  const fps = LOG.fpsSamples.filter((f) => f > 0);
+  const report = {
+    schema: "it-light-report v1", stamp: STAMP, page: PAGE.id, url: location.href, created: new Date().toISOString(),
+    expected: document.getElementById("expect").value,
+    settings: { lang, sound: soundOn, reduced_motion: reducedMotion(), ...(PAGE.settings ? PAGE.settings() : {}) },
+    fps: { samples: LOG.fpsSamples.slice(-20), mean_when_drawing: fps.length ? Math.round(fps.reduce((a, b) => a + b, 0) / fps.length) : 0 },
+    audio: { unlocked: AUDIO.unlocked, muted: !soundOn, state: AUDIO.ctx ? AUDIO.ctx.state : "none",
+      sample_rate: AUDIO.ctx ? AUDIO.ctx.sampleRate : 0, created_by: AUDIO.created_by, webkit_prefixed: AUDIO.prefixed,
+      session_type: navigator.audioSession ? navigator.audioSession.type : "unsupported", ios: AUDIO.ios,
+      sounds_played: AUDIO.count, last_sound: AUDIO.last, tap_sound_taps: AUDIO.taps, tap_sound_test: AUDIO.test },
+    errors: LOG.errors, previous_crash: store.get("crash", null), events: LOG.events,
+    environment: { ua: navigator.userAgent, viewport: [innerWidth, innerHeight], dpr: devicePixelRatio, touch: navigator.maxTouchPoints || 0 },
+  };
+  const name = "it-report-" + PAGE.id + "-" + STAMP.replace(/[^A-Za-z0-9.-]+/g, "_") + ".json";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: "application/json" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 800);
+  event("report_saved", { name }); modal.hidden = true; store.set("crash", null);
+  document.getElementById("crash").hidden = true;
+}
+document.getElementById("debug").addEventListener("click", openReport);
+document.getElementById("rp-download").addEventListener("click", downloadReport);
+document.getElementById("rp-cancel").addEventListener("click", () => { modal.hidden = true; });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "F9" || e.code === "F9") { e.preventDefault(); openReport(); }
+  if ((e.key === "Escape" || e.code === "Escape") && !modal.hidden) modal.hidden = true;
+});
+
+// Crash notice after reload.
+const lastCrash = store.get("crash", null);
+if (lastCrash) document.getElementById("crash").hidden = false;
+document.getElementById("crash-ok").addEventListener("click", () => { store.set("crash", null); document.getElementById("crash").hidden = true; });
+
+// Version check (D-005): the raw origin, never githack; no-store.
+document.querySelectorAll(".stamp-text").forEach((el) => { el.textContent = STAMP; });
+(function checkVersion() {
+  const live = /github\.io$|githack\.com$/.test(location.hostname);
+  const url = live ? "https://raw.githubusercontent.com/" + REPO + "/main/docs/version.txt" : "version.txt";
+  fetch(url + "?t=" + Date.now(), { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((txt) => {
+    const remote = txt.trim();
+    if (remote && remote !== STAMP && live) {
+      document.getElementById("newer-stamp").textContent = remote;
+      document.getElementById("newer").hidden = false;
+      event("newer_version", { remote });
+    }
+  }).catch(() => {});
+})();
+document.getElementById("newer-reload").addEventListener("click", () => {
+  location.href = "https://robertboettchersf.github.io/ada-iterative-topology/" + (PAGE.path || "") + "?v=" + Date.now();
+});
+
+</script>
+<script>
+"use strict";
+const WASM_B64 = "AGFzbQEAAAABiQEVYAJ/fwBgBH9/fH8AYAN/f38AYAR/f39/AGAFf39/f38BfGADf39/AXxgAn9/AX9gAAF/YAAAYAF/AX9gA39/fwF/YAF/AGACfH8Bf2ACfH8BfmAGf39/fn9/AGAFf398fH8BfmACf38BfGAFf39/f38AYAd/f39/f39/AGACfH8BfGADf3x/AANPTgABAgMEBQYHBwcHCAcJCQoACwcAAggLBwgHCQYHBwcACQcJBgcJCQcHCwcHCwcACwcJBgYGBwcGDAYADQAODxADEQIDEhETDRQUExMKCgUEAQCAAgYJAX8BQaCPxgALB4YFMQZtZW1vcnkCAA5pdF9hYmlfdmVyc2lvbgAHEGl0X3ZlcnNpb25fbWFqb3IACBBpdF92ZXJzaW9uX21pbm9yAAkQaXRfdmVyc2lvbl9wYXRjaAAKB2l0X2luaXQACwlwcF9sZXZlbHMADAhwcF9zaWRlcwANCXBwX2FncmVlZAAOCHBwX2NodW5rAA8LcHBfc2V0X3NpemUAEAxwcF9zZXRfbGV2ZWwAEQhwcF9sZXZlbAASBnBwX3BhbgATB3BwX3pvb20AFAhwcF9yZXNldAAVD3BwX3pvb21fY2VudHJlZAAWCnBwX2NlbnRyZWQAFwxwcF96b29tX2VkZ2UAGAxwcF96b29tX3N0ZXAAGQhwcF90cmFjZQAaBnBwX3NlZwAbCXBwX3N0cmlkZQAcDHBwX2Vycm9yX21weAAdDnBwX3RyYWNlX2xldmVsAB4LcG1fc2V0X3NpemUAHwhwbV90cmFjZQAgDHBtX3pvb21fc3RlcAAhB3BwX21hcmsAIgZwcF9nYXAAIxJwcF9nYXBfcmF0aW9fbWlsbGkAJAtwcF9ub3RlX21oegAlC3BwX2JlYXRfbWh6ACYMcHBfZHJvbmVfbWh6ACcJZXBfY3VydmVzACgMZXBfc2V0X2N1cnZlACkIZXBfY3VydmUAKgplcF9jaXJjbGVzACsIZXBfc2V0X2sALARlcF9rAC0LZXBfc2V0X3NpemUALgdlcF96b29tAC8MZXBfem9vbV9zdGVwADAIZXBfZnJhbWUAMQhlcF9jaGFpbgAyCWVwX3RhcmdldAAzCGVwX2Vycm9yADQSZXBfdGlwX3JhdGlvX21pbGxpADULZXBfdG9uZV9taHoANgqSlQJOtAEDAn8BfAF/I4CAgIAAQaAyayICJICAgIAAQQAhAyACQRBqQQBBkDIQzYCAgAAaRAAAAAAAAAAAIQQDQCACIAREGC1EVPshGUCiRAAAAAAAEHlAoyACEMmAgIAAIAJBEGogA2oiBUEIaiACKwMAOQMAIAUgAisDCDkDACAERAAAAAAAAPA/oCEEIANBEGoiA0GQMkcNAAsgACACQRBqQZAyEMyAgIAAGiACQaAyaiSAgICAAAvRBgQBfwJ8AX8EfCOAgICAAEEQayIEJICAgIAAAkACQAJAAkACQCABQf8BcUF/ag4DAQIDAAsgBCACRBgtRFT7IRlAoiAAEMmAgIAAIAQrAwgiBSAEKwMAIgJEZmZmZmZm7j+ioiACIAKiRAAAAAAAAPA/oCIGoyECIAVEZmZmZmZm7j+iIAajIQUMAwsgAkQAAAAAAADAP6AhAiACIAIgABDHgICAALmhRAAAAAAAABBAoiICIAAQx4CAgACnIgFBAyABQQNIGyIHQQR0IgFBiIiAgABqKwMAIgUgAiAHt6EiAiABQZiIgIAAaisDACAFoaKgIQUgAUGAiICAAGorAwAiBiACIAFBkIiAgABqKwMAIAahoqCaIQIMAgsgAkQYLURU+yEZQKIiAiAAEMqAgIAAIgUgBSAFRM3MzMzMzCxAoqKiRAAAAAAAADFAoyEFIAIgABDLgICAAEQAAAAAAAAqQKIgAiACoCAAEMuAgIAARAAAAAAAABTAoqAgAkQAAAAAAAAIQKIgABDLgICAACIGIAagoSACRAAAAAAAABBAoiAAEMuAgIAAoUTNzMzMzMzsP6JEAAAAAAAAMUCjRJqZmZmZmak/oCECDAELIAJEAAAAAAAAJECiIgIgABDHgICAAKciAUEJIAFBCUgbIgG3IgVEAAAAAAAAJECjRAAAAAAAANA/oEQYLURU+yEZQKIiBiAAEMuAgIAAIQggBiAAEMqAgIAAIQYgCERSuB6F61HYP0RmZmZmZmbuPyABQQJvIgdBAmogByAHQQBIGxsiCaIiCCACIAWhIgIgAUEBaiIBt0QAAAAAAAAkQKNEAAAAAAAA0D+gRBgtRFT7IRlAoiIKIAAQy4CAgABEUrgehetR2D9EZmZmZmZm7j8gAUECbyIBQQJqIAEgAUEASBsbIguiIAihoqAhBSAGIAmiIgYgAiAKIAAQyoCAgAAgC6IgBqGioCECCyAARAAAAAAAAPA/IAJEAAAAAAAA8D8gAiACYRsgAkQAAAAAAADwP2QbRAAAAAAAAPC/pTkDCCAARAAAAAAAAPA/IAVEAAAAAAAA8D8gBSAFYRsgBUQAAAAAAADwP2QbRAAAAAAAAPC/pTkDACAEQRBqJICAgIAAC6wBAwJ/AXwBfyOAgICAAEGgMmsiAySAgICAAEEAIQQgA0EQakEAQZAyEM2AgIAAGkQAAAAAAAAAACEFA0AgAyABIAVEAAAAAAAQeUCjIAMQgYCAgAAgA0EQaiAEaiIGQQhqIAMrAwg5AwAgBiADKwMAOQMAIAVEAAAAAAAA8D+gIQUgBEEQaiIEQZAyRw0ACyAAIANBEGpBkDIQzICAgAAaIANBoDJqJICAgIAAC6CTAQkCfwF8An8BfAF/AXwBfwN8A38jgICAgABBoOQAayIEJICAgIAAIARBEGpCADcDACAEQRhqQgA3AwAgBEEgakEANgIAIARBKGpCADcDACAEQTBqQgA3AwAgBEE4akIANwMAIARBwABqQQA2AgAgBEHIAGpCADcDACAEQdAAakIANwMAIARB2ABqQgA3AwAgBEHgAGpBADYCACAEQegAakIANwMAIARB8ABqQgA3AwAgBEH4AGpCADcDACAEQYABakEANgIAIARBoAFqQQA2AgAgBEGYAWpCADcDACAEQZABakIANwMAIARBiAFqQgA3AwAgBEIANwMIIARBADYCACAEQcABakEANgIAIARBuAFqQgA3AwAgBEGwAWpCADcDACAEQagBakIANwMAIARB4AFqQQA2AgAgBEHYAWpCADcDACAEQdABakIANwMAIARByAFqQgA3AwAgBEGAAmpBADYCACAEQfgBakIANwMAIARB8AFqQgA3AwAgBEHoAWpCADcDACAEQaACakEANgIAIARBmAJqQgA3AwAgBEGQAmpCADcDACAEQYgCakIANwMAIARBwAJqQQA2AgAgBEG4AmpCADcDACAEQbACakIANwMAIARBqAJqQgA3AwAgBEHgAmpBADYCACAEQdgCakIANwMAIARB0AJqQgA3AwAgBEHIAmpCADcDACAEQYADakEANgIAIARB+AJqQgA3AwAgBEHwAmpCADcDACAEQegCakIANwMAIARBoANqQQA2AgAgBEGYA2pCADcDACAEQZADakIANwMAIARBiANqQgA3AwAgBEHAA2pBADYCACAEQbgDakIANwMAIARBsANqQgA3AwAgBEGoA2pCADcDACAEQeADakEANgIAIARB2ANqQgA3AwAgBEHQA2pCADcDACAEQcgDakIANwMAIARBgARqQQA2AgAgBEH4A2pCADcDACAEQfADakIANwMAIARB6ANqQgA3AwAgBEGgBGpBADYCACAEQZgEakIANwMAIARBkARqQgA3AwAgBEGIBGpCADcDACAEQcAEakEANgIAIARBuARqQgA3AwAgBEGwBGpCADcDACAEQagEakIANwMAIARB4ARqQQA2AgAgBEHYBGpCADcDACAEQdAEakIANwMAIARByARqQgA3AwAgBEGABWpBADYCACAEQfgEakIANwMAIARB8ARqQgA3AwAgBEHoBGpCADcDACAEQaAFakEANgIAIARBmAVqQgA3AwAgBEGQBWpCADcDACAEQYgFakIANwMAIARBwAVqQQA2AgAgBEG4BWpCADcDACAEQbAFakIANwMAIARBqAVqQgA3AwAgBEHgBWpBADYCACAEQdgFakIANwMAIARB0AVqQgA3AwAgBEHIBWpCADcDACAEQYAGakEANgIAIARB+AVqQgA3AwAgBEHwBWpCADcDACAEQegFakIANwMAIARBoAZqQQA2AgAgBEGYBmpCADcDACAEQZAGakIANwMAIARBiAZqQgA3AwAgBEHABmpBADYCACAEQbgGakIANwMAIARBsAZqQgA3AwAgBEGoBmpCADcDACAEQeAGakEANgIAIARB2AZqQgA3AwAgBEHQBmpCADcDACAEQcgGakIANwMAIARBgAdqQQA2AgAgBEH4BmpCADcDACAEQfAGakIANwMAIARB6AZqQgA3AwAgBEGgB2pBADYCACAEQZgHakIANwMAIARBkAdqQgA3AwAgBEGIB2pCADcDACAEQcAHakEANgIAIARBuAdqQgA3AwAgBEGwB2pCADcDACAEQagHakIANwMAIARB4AdqQQA2AgAgBEHYB2pCADcDACAEQdAHakIANwMAIARByAdqQgA3AwAgBEGACGpBADYCACAEQfgHakIANwMAIARB8AdqQgA3AwAgBEHoB2pCADcDACAEQaAIakEANgIAIARBmAhqQgA3AwAgBEGQCGpCADcDACAEQYgIakIANwMAIARBwAhqQQA2AgAgBEG4CGpCADcDACAEQbAIakIANwMAIARBqAhqQgA3AwAgBEHgCGpBADYCACAEQdgIakIANwMAIARB0AhqQgA3AwAgBEHICGpCADcDACAEQYAJakEANgIAIARB+AhqQgA3AwAgBEHwCGpCADcDACAEQegIakIANwMAIARBoAlqQQA2AgAgBEGYCWpCADcDACAEQZAJakIANwMAIARBiAlqQgA3AwAgBEHACWpBADYCACAEQbgJakIANwMAIARBsAlqQgA3AwAgBEGoCWpCADcDACAEQeAJakEANgIAIARB2AlqQgA3AwAgBEHQCWpCADcDACAEQcgJakIANwMAIARBgApqQQA2AgAgBEH4CWpCADcDACAEQfAJakIANwMAIARB6AlqQgA3AwAgBEGgCmpBADYCACAEQZgKakIANwMAIARBkApqQgA3AwAgBEGICmpCADcDACAEQcAKakEANgIAIARBuApqQgA3AwAgBEGwCmpCADcDACAEQagKakIANwMAIARB4ApqQQA2AgAgBEHYCmpCADcDACAEQdAKakIANwMAIARByApqQgA3AwAgBEGAC2pBADYCACAEQfgKakIANwMAIARB8ApqQgA3AwAgBEHoCmpCADcDACAEQaALakEANgIAIARBmAtqQgA3AwAgBEGQC2pCADcDACAEQYgLakIANwMAIARBwAtqQQA2AgAgBEG4C2pCADcDACAEQbALakIANwMAIARBqAtqQgA3AwAgBEHgC2pBADYCACAEQdgLakIANwMAIARB0AtqQgA3AwAgBEHIC2pCADcDACAEQYAMakEANgIAIARB+AtqQgA3AwAgBEHwC2pCADcDACAEQegLakIANwMAIARBoAxqQQA2AgAgBEGYDGpCADcDACAEQZAMakIANwMAIARBiAxqQgA3AwAgBEHADGpBADYCACAEQbgMakIANwMAIARBsAxqQgA3AwAgBEGoDGpCADcDACAEQeAMakEANgIAIARB2AxqQgA3AwAgBEHQDGpCADcDACAEQcgMakIANwMAIARBgA1qQQA2AgAgBEH4DGpCADcDACAEQfAMakIANwMAIARB6AxqQgA3AwAgBEGgDWpBADYCACAEQZgNakIANwMAIARBkA1qQgA3AwAgBEGIDWpCADcDACAEQcANakEANgIAIARBuA1qQgA3AwAgBEGwDWpCADcDACAEQagNakIANwMAIARB4A1qQQA2AgAgBEHYDWpCADcDACAEQdANakIANwMAIARByA1qQgA3AwAgBEGADmpBADYCACAEQfgNakIANwMAIARB8A1qQgA3AwAgBEHoDWpCADcDACAEQaAOakEANgIAIARBmA5qQgA3AwAgBEGQDmpCADcDACAEQYgOakIANwMAIARBwA5qQQA2AgAgBEG4DmpCADcDACAEQbAOakIANwMAIARBqA5qQgA3AwAgBEHgDmpBADYCACAEQdgOakIANwMAIARB0A5qQgA3AwAgBEHIDmpCADcDACAEQYAPakEANgIAIARB+A5qQgA3AwAgBEHwDmpCADcDACAEQegOakIANwMAIARBoA9qQQA2AgAgBEGYD2pCADcDACAEQZAPakIANwMAIARBiA9qQgA3AwAgBEHAD2pBADYCACAEQbgPakIANwMAIARBsA9qQgA3AwAgBEGoD2pCADcDACAEQeAPakEANgIAIARB2A9qQgA3AwAgBEHQD2pCADcDACAEQcgPakIANwMAIARBgBBqQQA2AgAgBEH4D2pCADcDACAEQfAPakIANwMAIARB6A9qQgA3AwAgBEGgEGpBADYCACAEQZgQakIANwMAIARBkBBqQgA3AwAgBEGIEGpCADcDACAEQcAQakEANgIAIARBuBBqQgA3AwAgBEGwEGpCADcDACAEQagQakIANwMAIARB4BBqQQA2AgAgBEHYEGpCADcDACAEQdAQakIANwMAIARByBBqQgA3AwAgBEGAEWpBADYCACAEQfgQakIANwMAIARB8BBqQgA3AwAgBEHoEGpCADcDACAEQaARakEANgIAIARBmBFqQgA3AwAgBEGQEWpCADcDACAEQYgRakIANwMAIARBwBFqQQA2AgAgBEG4EWpCADcDACAEQbARakIANwMAIARBqBFqQgA3AwAgBEHgEWpBADYCACAEQdgRakIANwMAIARB0BFqQgA3AwAgBEHIEWpCADcDACAEQYASakEANgIAIARB+BFqQgA3AwAgBEHwEWpCADcDACAEQegRakIANwMAIARBoBJqQQA2AgAgBEGYEmpCADcDACAEQZASakIANwMAIARBiBJqQgA3AwAgBEHAEmpBADYCACAEQbgSakIANwMAIARBsBJqQgA3AwAgBEGoEmpCADcDACAEQeASakEANgIAIARB2BJqQgA3AwAgBEHQEmpCADcDACAEQcgSakIANwMAIARBgBNqQQA2AgAgBEH4EmpCADcDACAEQfASakIANwMAIARB6BJqQgA3AwAgBEGgE2pBADYCACAEQZgTakIANwMAIARBkBNqQgA3AwAgBEGIE2pCADcDACAEQcATakEANgIAIARBuBNqQgA3AwAgBEGwE2pCADcDACAEQagTakIANwMAIARB4BNqQQA2AgAgBEHYE2pCADcDACAEQdATakIANwMAIARByBNqQgA3AwAgBEGAFGpBADYCACAEQfgTakIANwMAIARB8BNqQgA3AwAgBEHoE2pCADcDACAEQaAUakEANgIAIARBmBRqQgA3AwAgBEGQFGpCADcDACAEQYgUakIANwMAIARBwBRqQQA2AgAgBEG4FGpCADcDACAEQbAUakIANwMAIARBqBRqQgA3AwAgBEHgFGpBADYCACAEQdgUakIANwMAIARB0BRqQgA3AwAgBEHIFGpCADcDACAEQYAVakEANgIAIARB+BRqQgA3AwAgBEHwFGpCADcDACAEQegUakIANwMAIARBoBVqQQA2AgAgBEGYFWpCADcDACAEQZAVakIANwMAIARBiBVqQgA3AwAgBEHAFWpBADYCACAEQbgVakIANwMAIARBsBVqQgA3AwAgBEGoFWpCADcDACAEQeAVakEANgIAIARB2BVqQgA3AwAgBEHQFWpCADcDACAEQcgVakIANwMAIARBgBZqQQA2AgAgBEH4FWpCADcDACAEQfAVakIANwMAIARB6BVqQgA3AwAgBEGgFmpBADYCACAEQZgWakIANwMAIARBkBZqQgA3AwAgBEGIFmpCADcDACAEQcAWakEANgIAIARBuBZqQgA3AwAgBEGwFmpCADcDACAEQagWakIANwMAIARB4BZqQQA2AgAgBEHYFmpCADcDACAEQdAWakIANwMAIARByBZqQgA3AwAgBEGAF2pBADYCACAEQfgWakIANwMAIARB8BZqQgA3AwAgBEHoFmpCADcDACAEQaAXakEANgIAIARBmBdqQgA3AwAgBEGQF2pCADcDACAEQYgXakIANwMAIARBwBdqQQA2AgAgBEG4F2pCADcDACAEQbAXakIANwMAIARBqBdqQgA3AwAgBEHgF2pBADYCACAEQdgXakIANwMAIARB0BdqQgA3AwAgBEHIF2pCADcDACAEQYAYakEANgIAIARB+BdqQgA3AwAgBEHwF2pCADcDACAEQegXakIANwMAIARBoBhqQQA2AgAgBEGYGGpCADcDACAEQZAYakIANwMAIARBiBhqQgA3AwAgBEHAGGpBADYCACAEQbgYakIANwMAIARBsBhqQgA3AwAgBEGoGGpCADcDACAEQeAYakEANgIAIARB2BhqQgA3AwAgBEHQGGpCADcDACAEQcgYakIANwMAIARBgBlqQQA2AgAgBEH4GGpCADcDACAEQfAYakIANwMAIARB6BhqQgA3AwAgBEGgGWpBADYCACAEQZgZakIANwMAIARBkBlqQgA3AwAgBEGIGWpCADcDACAEQcAZakEANgIAIARBuBlqQgA3AwAgBEGwGWpCADcDACAEQagZakIANwMAIARB4BlqQQA2AgAgBEHYGWpCADcDACAEQdAZakIANwMAIARByBlqQgA3AwAgBEGAGmpBADYCACAEQfgZakIANwMAIARB8BlqQgA3AwAgBEHoGWpCADcDACAEQaAaakEANgIAIARBmBpqQgA3AwAgBEGQGmpCADcDACAEQYgaakIANwMAIARBwBpqQQA2AgAgBEG4GmpCADcDACAEQbAaakIANwMAIARBqBpqQgA3AwAgBEHgGmpBADYCACAEQdgaakIANwMAIARB0BpqQgA3AwAgBEHIGmpCADcDACAEQYAbakEANgIAIARB+BpqQgA3AwAgBEHwGmpCADcDACAEQegaakIANwMAIARBoBtqQQA2AgAgBEGYG2pCADcDACAEQZAbakIANwMAIARBiBtqQgA3AwAgBEHAG2pBADYCACAEQbgbakIANwMAIARBsBtqQgA3AwAgBEGoG2pCADcDACAEQeAbakEANgIAIARB2BtqQgA3AwAgBEHQG2pCADcDACAEQcgbakIANwMAIARBgBxqQQA2AgAgBEH4G2pCADcDACAEQfAbakIANwMAIARB6BtqQgA3AwAgBEGgHGpBADYCACAEQZgcakIANwMAIARBkBxqQgA3AwAgBEGIHGpCADcDACAEQcAcakEANgIAIARBuBxqQgA3AwAgBEGwHGpCADcDACAEQagcakIANwMAIARB4BxqQQA2AgAgBEHYHGpCADcDACAEQdAcakIANwMAIARByBxqQgA3AwAgBEGAHWpBADYCACAEQfgcakIANwMAIARB8BxqQgA3AwAgBEHoHGpCADcDACAEQaAdakEANgIAIARBmB1qQgA3AwAgBEGQHWpCADcDACAEQYgdakIANwMAIARBwB1qQQA2AgAgBEG4HWpCADcDACAEQbAdakIANwMAIARBqB1qQgA3AwAgBEHgHWpBADYCACAEQdgdakIANwMAIARB0B1qQgA3AwAgBEHIHWpCADcDACAEQYAeakEANgIAIARB+B1qQgA3AwAgBEHwHWpCADcDACAEQegdakIANwMAIARBoB5qQQA2AgAgBEGYHmpCADcDACAEQZAeakIANwMAIARBiB5qQgA3AwAgBEHAHmpBADYCACAEQbgeakIANwMAIARBsB5qQgA3AwAgBEGoHmpCADcDACAEQeAeakEANgIAIARB2B5qQgA3AwAgBEHQHmpCADcDACAEQcgeakIANwMAIARBgB9qQQA2AgAgBEH4HmpCADcDACAEQfAeakIANwMAIARB6B5qQgA3AwAgBEGgH2pBADYCACAEQZgfakIANwMAIARBkB9qQgA3AwAgBEGIH2pCADcDACAEQcAfakEANgIAIARBuB9qQgA3AwAgBEGwH2pCADcDACAEQagfakIANwMAIARB4B9qQQA2AgAgBEHYH2pCADcDACAEQdAfakIANwMAIARByB9qQgA3AwAgBEGAIGpBADYCACAEQfgfakIANwMAIARB8B9qQgA3AwAgBEHoH2pCADcDACAEQaAgakEANgIAIARBmCBqQgA3AwAgBEGQIGpCADcDACAEQYggakIANwMAIARBwCBqQQA2AgAgBEG4IGpCADcDACAEQbAgakIANwMAIARBqCBqQgA3AwAgBEHgIGpBADYCACAEQdggakIANwMAIARB0CBqQgA3AwAgBEHIIGpCADcDACAEQYAhakEANgIAIARB+CBqQgA3AwAgBEHwIGpCADcDACAEQeggakIANwMAIARBoCFqQQA2AgAgBEGYIWpCADcDACAEQZAhakIANwMAIARBiCFqQgA3AwAgBEHAIWpBADYCACAEQbghakIANwMAIARBsCFqQgA3AwAgBEGoIWpCADcDACAEQeAhakEANgIAIARB2CFqQgA3AwAgBEHQIWpCADcDACAEQcghakIANwMAIARBgCJqQQA2AgAgBEH4IWpCADcDACAEQfAhakIANwMAIARB6CFqQgA3AwAgBEGgImpBADYCACAEQZgiakIANwMAIARBkCJqQgA3AwAgBEGIImpCADcDACAEQcAiakEANgIAIARBuCJqQgA3AwAgBEGwImpCADcDACAEQagiakIANwMAIARB4CJqQQA2AgAgBEHYImpCADcDACAEQdAiakIANwMAIARByCJqQgA3AwAgBEGAI2pBADYCACAEQfgiakIANwMAIARB8CJqQgA3AwAgBEHoImpCADcDACAEQaAjakEANgIAIARBmCNqQgA3AwAgBEGQI2pCADcDACAEQYgjakIANwMAIARBwCNqQQA2AgAgBEG4I2pCADcDACAEQbAjakIANwMAIARBqCNqQgA3AwAgBEHgI2pBADYCACAEQdgjakIANwMAIARB0CNqQgA3AwAgBEHII2pCADcDACAEQYAkakEANgIAIARB+CNqQgA3AwAgBEHwI2pCADcDACAEQegjakIANwMAIARBoCRqQQA2AgAgBEGYJGpCADcDACAEQZAkakIANwMAIARBiCRqQgA3AwAgBEHAJGpBADYCACAEQbgkakIANwMAIARBsCRqQgA3AwAgBEGoJGpCADcDACAEQeAkakEANgIAIARB2CRqQgA3AwAgBEHQJGpCADcDACAEQcgkakIANwMAIARBgCVqQQA2AgAgBEH4JGpCADcDACAEQfAkakIANwMAIARB6CRqQgA3AwAgBEGgJWpBADYCACAEQZglakIANwMAIARBkCVqQgA3AwAgBEGIJWpCADcDACAEQcAlakEANgIAIARBuCVqQgA3AwAgBEGwJWpCADcDACAEQaglakIANwMAIARB4CVqQQA2AgAgBEHYJWpCADcDACAEQdAlakIANwMAIARByCVqQgA3AwAgBEGAJmpBADYCACAEQfglakIANwMAIARB8CVqQgA3AwAgBEHoJWpCADcDACAEQaAmakEANgIAIARBmCZqQgA3AwAgBEGQJmpCADcDACAEQYgmakIANwMAIARBwCZqQQA2AgAgBEG4JmpCADcDACAEQbAmakIANwMAIARBqCZqQgA3AwAgBEHgJmpBADYCACAEQdgmakIANwMAIARB0CZqQgA3AwAgBEHIJmpCADcDACAEQYAnakEANgIAIARB+CZqQgA3AwAgBEHwJmpCADcDACAEQegmakIANwMAIARBoCdqQQA2AgAgBEGYJ2pCADcDACAEQZAnakIANwMAIARBiCdqQgA3AwAgBEHAJ2pBADYCACAEQbgnakIANwMAIARBsCdqQgA3AwAgBEGoJ2pCADcDACAEQeAnakEANgIAIARB2CdqQgA3AwAgBEHQJ2pCADcDACAEQcgnakIANwMAIARBgChqQQA2AgAgBEH4J2pCADcDACAEQfAnakIANwMAIARB6CdqQgA3AwAgBEGgKGpBADYCACAEQZgoakIANwMAIARBkChqQgA3AwAgBEGIKGpCADcDACAEQcAoakEANgIAIARBuChqQgA3AwAgBEGwKGpCADcDACAEQagoakIANwMAIARB4ChqQQA2AgAgBEHYKGpCADcDACAEQdAoakIANwMAIARByChqQgA3AwAgBEGAKWpBADYCACAEQfgoakIANwMAIARB8ChqQgA3AwAgBEHoKGpCADcDACAEQaApakEANgIAIARBmClqQgA3AwAgBEGQKWpCADcDACAEQYgpakIANwMAIARBwClqQQA2AgAgBEG4KWpCADcDACAEQbApakIANwMAIARBqClqQgA3AwAgBEHgKWpBADYCACAEQdgpakIANwMAIARB0ClqQgA3AwAgBEHIKWpCADcDACAEQYAqakEANgIAIARB+ClqQgA3AwAgBEHwKWpCADcDACAEQegpakIANwMAIARBoCpqQQA2AgAgBEGYKmpCADcDACAEQZAqakIANwMAIARBiCpqQgA3AwAgBEHAKmpBADYCACAEQbgqakIANwMAIARBsCpqQgA3AwAgBEGoKmpCADcDACAEQeAqakEANgIAIARB2CpqQgA3AwAgBEHQKmpCADcDACAEQcgqakIANwMAIARBgCtqQQA2AgAgBEH4KmpCADcDACAEQfAqakIANwMAIARB6CpqQgA3AwAgBEGgK2pBADYCACAEQZgrakIANwMAIARBkCtqQgA3AwAgBEGIK2pCADcDACAEQcArakEANgIAIARBuCtqQgA3AwAgBEGwK2pCADcDACAEQagrakIANwMAIARB4CtqQQA2AgAgBEHYK2pCADcDACAEQdArakIANwMAIARByCtqQgA3AwAgBEGALGpBADYCACAEQfgrakIANwMAIARB8CtqQgA3AwAgBEHoK2pCADcDACAEQaAsakEANgIAIARBmCxqQgA3AwAgBEGQLGpCADcDACAEQYgsakIANwMAIARBwCxqQQA2AgAgBEG4LGpCADcDACAEQbAsakIANwMAIARBqCxqQgA3AwAgBEHgLGpBADYCACAEQdgsakIANwMAIARB0CxqQgA3AwAgBEHILGpCADcDACAEQYAtakEANgIAIARB+CxqQgA3AwAgBEHwLGpCADcDACAEQegsakIANwMAIARBoC1qQQA2AgAgBEGYLWpCADcDACAEQZAtakIANwMAIARBiC1qQgA3AwAgBEHALWpBADYCACAEQbgtakIANwMAIARBsC1qQgA3AwAgBEGoLWpCADcDACAEQeAtakEANgIAIARB2C1qQgA3AwAgBEHQLWpCADcDACAEQcgtakIANwMAIARBgC5qQQA2AgAgBEH4LWpCADcDACAEQfAtakIANwMAIARB6C1qQgA3AwAgBEGgLmpBADYCACAEQZguakIANwMAIARBkC5qQgA3AwAgBEGILmpCADcDACAEQcAuakEANgIAIARBuC5qQgA3AwAgBEGwLmpCADcDACAEQaguakIANwMAIARB4C5qQQA2AgAgBEHYLmpCADcDACAEQdAuakIANwMAIARByC5qQgA3AwAgBEGAL2pBADYCACAEQfguakIANwMAIARB8C5qQgA3AwAgBEHoLmpCADcDACAEQaAvakEANgIAIARBmC9qQgA3AwAgBEGQL2pCADcDACAEQYgvakIANwMAIARBwC9qQQA2AgAgBEG4L2pCADcDACAEQbAvakIANwMAIARBqC9qQgA3AwAgBEHgL2pBADYCACAEQdgvakIANwMAIARB0C9qQgA3AwAgBEHIL2pCADcDACAEQYAwakEANgIAIARB+C9qQgA3AwAgBEHwL2pCADcDACAEQegvakIANwMAIARBoDBqQQA2AgAgBEGYMGpCADcDACAEQZAwakIANwMAIARBiDBqQgA3AwAgBEHAMGpBADYCACAEQbgwakIANwMAIARBsDBqQgA3AwAgBEGoMGpCADcDACAEQeAwakEANgIAIARB2DBqQgA3AwAgBEHQMGpCADcDACAEQcgwakIANwMAIARBgDFqQQA2AgAgBEH4MGpCADcDACAEQfAwakIANwMAIARB6DBqQgA3AwAgBEGgMWpBADYCACAEQZgxakIANwMAIARBkDFqQgA3AwAgBEGIMWpCADcDACAEQcAxakEANgIAIARBuDFqQgA3AwAgBEGwMWpCADcDACAEQagxakIANwMAIARB4DFqQQA2AgAgBEHYMWpCADcDACAEQdAxakIANwMAIARByDFqQgA3AwAgBEGAMmpBADYCACAEQfgxakIANwMAIARB8DFqQgA3AwAgBEHoMWpCADcDACAEQaAyakEANgIAIARBmDJqQgA3AwAgBEGQMmpCADcDACAEQYgyakIANwMAIARBwDJqQQA2AgAgBEG4MmpCADcDACAEQbAyakIANwMAIARBqDJqQgA3AwAgBEHgMmpBADYCACAEQdgyakIANwMAIARB0DJqQgA3AwAgBEHIMmpCADcDACAEQYAzakEANgIAIARB+DJqQgA3AwAgBEHwMmpCADcDACAEQegyakIANwMAIARBoDNqQQA2AgAgBEGYM2pCADcDACAEQZAzakIANwMAIARBiDNqQgA3AwAgBEHAM2pBADYCACAEQbgzakIANwMAIARBsDNqQgA3AwAgBEGoM2pCADcDACAEQeAzakEANgIAIARB2DNqQgA3AwAgBEHQM2pCADcDACAEQcgzakIANwMAIARBgDRqQQA2AgAgBEH4M2pCADcDACAEQfAzakIANwMAIARB6DNqQgA3AwAgBEGgNGpBADYCACAEQZg0akIANwMAIARBkDRqQgA3AwAgBEGINGpCADcDACAEQcA0akEANgIAIARBuDRqQgA3AwAgBEGwNGpCADcDACAEQag0akIANwMAIARB4DRqQQA2AgAgBEHYNGpCADcDACAEQdA0akIANwMAIARByDRqQgA3AwAgBEGANWpBADYCACAEQfg0akIANwMAIARB8DRqQgA3AwAgBEHoNGpCADcDACAEQaA1akEANgIAIARBmDVqQgA3AwAgBEGQNWpCADcDACAEQYg1akIANwMAIARBwDVqQQA2AgAgBEG4NWpCADcDACAEQbA1akIANwMAIARBqDVqQgA3AwAgBEHgNWpBADYCACAEQdg1akIANwMAIARB0DVqQgA3AwAgBEHINWpCADcDACAEQYA2akEANgIAIARB+DVqQgA3AwAgBEHwNWpCADcDACAEQeg1akIANwMAIARBoDZqQQA2AgAgBEGYNmpCADcDACAEQZA2akIANwMAIARBiDZqQgA3AwAgBEHANmpBADYCACAEQbg2akIANwMAIARBsDZqQgA3AwAgBEGoNmpCADcDACAEQeA2akEANgIAIARB2DZqQgA3AwAgBEHQNmpCADcDACAEQcg2akIANwMAIARBgDdqQQA2AgAgBEH4NmpCADcDACAEQfA2akIANwMAIARB6DZqQgA3AwAgBEGgN2pBADYCACAEQZg3akIANwMAIARBkDdqQgA3AwAgBEGIN2pCADcDACAEQcA3akEANgIAIARBuDdqQgA3AwAgBEGwN2pCADcDACAEQag3akIANwMAIARB4DdqQQA2AgAgBEHYN2pCADcDACAEQdA3akIANwMAIARByDdqQgA3AwAgBEGAOGpBADYCACAEQfg3akIANwMAIARB8DdqQgA3AwAgBEHoN2pCADcDACAEQaA4akEANgIAIARBmDhqQgA3AwAgBEGQOGpCADcDACAEQYg4akIANwMAIARBwDhqQQA2AgAgBEG4OGpCADcDACAEQbA4akIANwMAIARBqDhqQgA3AwAgBEHgOGpBADYCACAEQdg4akIANwMAIARB0DhqQgA3AwAgBEHIOGpCADcDACAEQYA5akEANgIAIARB+DhqQgA3AwAgBEHwOGpCADcDACAEQeg4akIANwMAIARBoDlqQQA2AgAgBEGYOWpCADcDACAEQZA5akIANwMAIARBiDlqQgA3AwAgBEHAOWpBADYCACAEQbg5akIANwMAIARBsDlqQgA3AwAgBEGoOWpCADcDACAEQeA5akEANgIAIARB2DlqQgA3AwAgBEHQOWpCADcDACAEQcg5akIANwMAIARBgDpqQQA2AgAgBEH4OWpCADcDACAEQfA5akIANwMAIARB6DlqQgA3AwAgBEGgOmpBADYCACAEQZg6akIANwMAIARBkDpqQgA3AwAgBEGIOmpCADcDACAEQcA6akEANgIAIARBuDpqQgA3AwAgBEGwOmpCADcDACAEQag6akIANwMAIARB4DpqQQA2AgAgBEHYOmpCADcDACAEQdA6akIANwMAIARByDpqQgA3AwAgBEGAO2pBADYCACAEQfg6akIANwMAIARB8DpqQgA3AwAgBEHoOmpCADcDACAEQaA7akEANgIAIARBmDtqQgA3AwAgBEGQO2pCADcDACAEQYg7akIANwMAIARBwDtqQQA2AgAgBEG4O2pCADcDACAEQbA7akIANwMAIARBqDtqQgA3AwAgBEHgO2pBADYCACAEQdg7akIANwMAIARB0DtqQgA3AwAgBEHIO2pCADcDACAEQYA8akEANgIAIARB+DtqQgA3AwAgBEHwO2pCADcDACAEQeg7akIANwMAIARBoDxqQQA2AgAgBEGYPGpCADcDACAEQZA8akIANwMAIARBiDxqQgA3AwAgBEHAPGpBADYCACAEQbg8akIANwMAIARBsDxqQgA3AwAgBEGoPGpCADcDACAEQeA8akEANgIAIARB2DxqQgA3AwAgBEHQPGpCADcDACAEQcg8akIANwMAIARBgD1qQQA2AgAgBEH4PGpCADcDACAEQfA8akIANwMAIARB6DxqQgA3AwAgBEGgPWpBADYCACAEQZg9akIANwMAIARBkD1qQgA3AwAgBEGIPWpCADcDACAEQcA9akEANgIAIARBuD1qQgA3AwAgBEGwPWpCADcDACAEQag9akIANwMAIARB4D1qQQA2AgAgBEHYPWpCADcDACAEQdA9akIANwMAIARByD1qQgA3AwAgBEGAPmpBADYCACAEQfg9akIANwMAIARB8D1qQgA3AwAgBEHoPWpCADcDACAEQaA+akEANgIAIARBmD5qQgA3AwAgBEGQPmpCADcDACAEQYg+akIANwMAIARBwD5qQQA2AgAgBEG4PmpCADcDACAEQbA+akIANwMAIARBqD5qQgA3AwAgBEHgPmpBADYCACAEQdg+akIANwMAIARB0D5qQgA3AwAgBEHIPmpCADcDACAEQYA/akEANgIAIARB+D5qQgA3AwAgBEHwPmpCADcDACAEQeg+akIANwMAIARBoD9qQQA2AgAgBEGYP2pCADcDACAEQZA/akIANwMAIARBiD9qQgA3AwAgBEHAP2pBADYCACAEQbg/akIANwMAIARBsD9qQgA3AwAgBEGoP2pCADcDACAEQeA/akEANgIAIARB2D9qQgA3AwAgBEHQP2pCADcDACAEQcg/akIANwMAIARBgMAAakEANgIAIARB+D9qQgA3AwAgBEHwP2pCADcDACAEQeg/akIANwMAIARBoMAAakEANgIAIARBmMAAakIANwMAIARBkMAAakIANwMAIARBiMAAakIANwMAIARBwMAAakEANgIAIARBuMAAakIANwMAIARBsMAAakIANwMAIARBqMAAakIANwMAIARB4MAAakEANgIAIARB2MAAakIANwMAIARB0MAAakIANwMAIARByMAAakIANwMAIARBgMEAakEANgIAIARB+MAAakIANwMAIARB8MAAakIANwMAIARB6MAAakIANwMAIARBoMEAakEANgIAIARBmMEAakIANwMAIARBkMEAakIANwMAIARBiMEAakIANwMAIARBwMEAakEANgIAIARBuMEAakIANwMAIARBsMEAakIANwMAIARBqMEAakIANwMAIARB4MEAakEANgIAIARB2MEAakIANwMAIARB0MEAakIANwMAIARByMEAakIANwMAIARBgMIAakEANgIAIARB+MEAakIANwMAIARB8MEAakIANwMAIARB6MEAakIANwMAIARBoMIAakEANgIAIARBmMIAakIANwMAIARBkMIAakIANwMAIARBiMIAakIANwMAIARBwMIAakEANgIAIARBuMIAakIANwMAIARBsMIAakIANwMAIARBqMIAakIANwMAIARB4MIAakEANgIAIARB2MIAakIANwMAIARB0MIAakIANwMAIARByMIAakIANwMAIARBgMMAakEANgIAIARB+MIAakIANwMAIARB8MIAakIANwMAIARB6MIAakIANwMAIARBoMMAakEANgIAIARBmMMAakIANwMAIARBkMMAakIANwMAIARBiMMAakIANwMAIARBwMMAakEANgIAIARBuMMAakIANwMAIARBsMMAakIANwMAIARBqMMAakIANwMAIARB4MMAakEANgIAIARB2MMAakIANwMAIARB0MMAakIANwMAIARByMMAakIANwMAIARBgMQAakEANgIAIARB+MMAakIANwMAIARB8MMAakIANwMAIARB6MMAakIANwMAIARBoMQAakEANgIAIARBmMQAakIANwMAIARBkMQAakIANwMAIARBiMQAakIANwMAIARBwMQAakEANgIAIARBuMQAakIANwMAIARBsMQAakIANwMAIARBqMQAakIANwMAIARB4MQAakEANgIAIARB2MQAakIANwMAIARB0MQAakIANwMAIARByMQAakIANwMAIARBgMUAakEANgIAIARB+MQAakIANwMAIARB8MQAakIANwMAIARB6MQAakIANwMAIARBoMUAakEANgIAIARBmMUAakIANwMAIARBkMUAakIANwMAIARBiMUAakIANwMAIARBwMUAakEANgIAIARBuMUAakIANwMAIARBsMUAakIANwMAIARBqMUAakIANwMAIARB4MUAakEANgIAIARB2MUAakIANwMAIARB0MUAakIANwMAIARByMUAakIANwMAIARBgMYAakEANgIAIARB+MUAakIANwMAIARB8MUAakIANwMAIARB6MUAakIANwMAIARBoMYAakEANgIAIARBmMYAakIANwMAIARBkMYAakIANwMAIARBiMYAakIANwMAIARBwMYAakEANgIAIARBuMYAakIANwMAIARBsMYAakIANwMAIARBqMYAakIANwMAIARB4MYAakEANgIAIARB2MYAakIANwMAIARB0MYAakIANwMAIARByMYAakIANwMAIARBgMcAakEANgIAIARB+MYAakIANwMAIARB8MYAakIANwMAIARB6MYAakIANwMAIARBoMcAakEANgIAIARBmMcAakIANwMAIARBkMcAakIANwMAIARBiMcAakIANwMAIARBwMcAakEANgIAIARBuMcAakIANwMAIARBsMcAakIANwMAIARBqMcAakIANwMAIARB4McAakEANgIAIARB2McAakIANwMAIARB0McAakIANwMAIARByMcAakIANwMAIARBgMgAakEANgIAIARB+McAakIANwMAIARB8McAakIANwMAIARB6McAakIANwMAIARBoMgAakEANgIAIARBmMgAakIANwMAIARBkMgAakIANwMAIARBiMgAakIANwMAIARBwMgAakEANgIAIARBuMgAakIANwMAIARBsMgAakIANwMAIARBqMgAakIANwMAIARB4MgAakEANgIAIARB2MgAakIANwMAIARB0MgAakIANwMAIARByMgAakIANwMAIARBgMkAakEANgIAIARB+MgAakIANwMAIARB8MgAakIANwMAIARB6MgAakIANwMAIARBoMkAakEANgIAIARBmMkAakIANwMAIARBkMkAakIANwMAIARBiMkAakIANwMAIARBwMkAakEANgIAIARBuMkAakIANwMAIARBsMkAakIANwMAIARBqMkAakIANwMAIARB4MkAakEANgIAIARB2MkAakIANwMAIARB0MkAakIANwMAIARByMkAakIANwMAIARBgMoAakEANgIAIARB+MkAakIANwMAIARB8MkAakIANwMAIARB6MkAakIANwMAIARBoMoAakEANgIAIARBmMoAakIANwMAIARBkMoAakIANwMAIARBiMoAakIANwMAIARBwMoAakEANgIAIARBuMoAakIANwMAIARBsMoAakIANwMAIARBqMoAakIANwMAIARB4MoAakEANgIAIARB2MoAakIANwMAIARB0MoAakIANwMAIARByMoAakIANwMAIARBgMsAakEANgIAIARB+MoAakIANwMAIARB8MoAakIANwMAIARB6MoAakIANwMAIARBoMsAakEANgIAIARBmMsAakIANwMAIARBkMsAakIANwMAIARBiMsAakIANwMAIARBwMsAakEANgIAIARBuMsAakIANwMAIARBsMsAakIANwMAIARBqMsAakIANwMAIARB4MsAakEANgIAIARB2MsAakIANwMAIARB0MsAakIANwMAIARByMsAakIANwMAIARBgMwAakEANgIAIARB+MsAakIANwMAIARB8MsAakIANwMAIARB6MsAakIANwMAIARBoMwAakEANgIAIARBmMwAakIANwMAIARBkMwAakIANwMAIARBiMwAakIANwMAIARBwMwAakEANgIAIARBuMwAakIANwMAIARBsMwAakIANwMAIARBqMwAakIANwMAIARB4MwAakEANgIAIARB2MwAakIANwMAIARB0MwAakIANwMAIARByMwAakIANwMAIARBgM0AakEANgIAIARB+MwAakIANwMAIARB8MwAakIANwMAIARB6MwAakIANwMAIARBoM0AakEANgIAIARBmM0AakIANwMAIARBkM0AakIANwMAIARBiM0AakIANwMAIARBwM0AakEANgIAIARBuM0AakIANwMAIARBsM0AakIANwMAIARBqM0AakIANwMAIARB4M0AakEANgIAIARB2M0AakIANwMAIARB0M0AakIANwMAIARByM0AakIANwMAIARBgM4AakEANgIAIARB+M0AakIANwMAIARB8M0AakIANwMAIARB6M0AakIANwMAIARBoM4AakEANgIAIARBmM4AakIANwMAIARBkM4AakIANwMAIARBiM4AakIANwMAIARBwM4AakEANgIAIARBuM4AakIANwMAIARBsM4AakIANwMAIARBqM4AakIANwMAIARB4M4AakEANgIAIARB2M4AakIANwMAIARB0M4AakIANwMAIARByM4AakIANwMAIARBgM8AakEANgIAIARB+M4AakIANwMAIARB8M4AakIANwMAIARB6M4AakIANwMAIARBoM8AakEANgIAIARBmM8AakIANwMAIARBkM8AakIANwMAIARBiM8AakIANwMAIARBwM8AakEANgIAIARBuM8AakIANwMAIARBsM8AakIANwMAIARBqM8AakIANwMAIARB4M8AakEANgIAIARB2M8AakIANwMAIARB0M8AakIANwMAIARByM8AakIANwMAIARBgNAAakEANgIAIARB+M8AakIANwMAIARB8M8AakIANwMAIARB6M8AakIANwMAIARBoNAAakEANgIAIARBmNAAakIANwMAIARBkNAAakIANwMAIARBiNAAakIANwMAIARBwNAAakEANgIAIARBuNAAakIANwMAIARBsNAAakIANwMAIARBqNAAakIANwMAIARB4NAAakEANgIAIARB2NAAakIANwMAIARB0NAAakIANwMAIARByNAAakIANwMAIARBgNEAakEANgIAIARB+NAAakIANwMAIARB8NAAakIANwMAIARB6NAAakIANwMAIARBoNEAakEANgIAIARBmNEAakIANwMAIARBkNEAakIANwMAIARBiNEAakIANwMAIARBwNEAakEANgIAIARBuNEAakIANwMAIARBsNEAakIANwMAIARBqNEAakIANwMAIARB4NEAakEANgIAIARB2NEAakIANwMAIARB0NEAakIANwMAIARByNEAakIANwMAIARBgNIAakEANgIAIARB+NEAakIANwMAIARB8NEAakIANwMAIARB6NEAakIANwMAIARBoNIAakEANgIAIARBmNIAakIANwMAIARBkNIAakIANwMAIARBiNIAakIANwMAIARBwNIAakEANgIAIARBuNIAakIANwMAIARBsNIAakIANwMAIARBqNIAakIANwMAIARB4NIAakEANgIAIARB2NIAakIANwMAIARB0NIAakIANwMAIARByNIAakIANwMAIARBgNMAakEANgIAIARB+NIAakIANwMAIARB8NIAakIANwMAIARB6NIAakIANwMAIARBoNMAakEANgIAIARBmNMAakIANwMAIARBkNMAakIANwMAIARBiNMAakIANwMAIARBwNMAakEANgIAIARBuNMAakIANwMAIARBsNMAakIANwMAIARBqNMAakIANwMAIARB4NMAakEANgIAIARB2NMAakIANwMAIARB0NMAakIANwMAIARByNMAakIANwMAIARBgNQAakEANgIAIARB+NMAakIANwMAIARB8NMAakIANwMAIARB6NMAakIANwMAIARBoNQAakEANgIAIARBmNQAakIANwMAIARBkNQAakIANwMAIARBiNQAakIANwMAIARBwNQAakEANgIAIARBuNQAakIANwMAIARBsNQAakIANwMAIARBqNQAakIANwMAIARB4NQAakEANgIAIARB2NQAakIANwMAIARB0NQAakIANwMAIARByNQAakIANwMAIARBgNUAakEANgIAIARB+NQAakIANwMAIARB8NQAakIANwMAIARB6NQAakIANwMAIARBoNUAakEANgIAIARBmNUAakIANwMAIARBkNUAakIANwMAIARBiNUAakIANwMAIARBwNUAakEANgIAIARBuNUAakIANwMAIARBsNUAakIANwMAIARBqNUAakIANwMAIARB4NUAakEANgIAIARB2NUAakIANwMAIARB0NUAakIANwMAIARByNUAakIANwMAIARBgNYAakEANgIAIARB+NUAakIANwMAIARB8NUAakIANwMAIARB6NUAakIANwMAIARBoNYAakEANgIAIARBmNYAakIANwMAIARBkNYAakIANwMAIARBiNYAakIANwMAIARBwNYAakEANgIAIARBuNYAakIANwMAIARBsNYAakIANwMAIARBqNYAakIANwMAIARB4NYAakEANgIAIARB2NYAakIANwMAIARB0NYAakIANwMAIARByNYAakIANwMAIARBgNcAakEANgIAIARB+NYAakIANwMAIARB8NYAakIANwMAIARB6NYAakIANwMAIARBoNcAakEANgIAIARBmNcAakIANwMAIARBkNcAakIANwMAIARBiNcAakIANwMAIARBwNcAakEANgIAIARBuNcAakIANwMAIARBsNcAakIANwMAIARBqNcAakIANwMAIARB4NcAakEANgIAIARB2NcAakIANwMAIARB0NcAakIANwMAIARByNcAakIANwMAIARBgNgAakEANgIAIARB+NcAakIANwMAIARB8NcAakIANwMAIARB6NcAakIANwMAIARBoNgAakEANgIAIARBmNgAakIANwMAIARBkNgAakIANwMAIARBiNgAakIANwMAIARBwNgAakEANgIAIARBuNgAakIANwMAIARBsNgAakIANwMAIARBqNgAakIANwMAIARB4NgAakEANgIAIARB2NgAakIANwMAIARB0NgAakIANwMAIARByNgAakIANwMAIARBgNkAakEANgIAIARB+NgAakIANwMAIARB8NgAakIANwMAIARB6NgAakIANwMAIARBoNkAakEANgIAIARBmNkAakIANwMAIARBkNkAakIANwMAIARBiNkAakIANwMAIARBwNkAakEANgIAIARBuNkAakIANwMAIARBsNkAakIANwMAIARBqNkAakIANwMAIARB4NkAakEANgIAIARB2NkAakIANwMAIARB0NkAakIANwMAIARByNkAakIANwMAIARBgNoAakEANgIAIARB+NkAakIANwMAIARB8NkAakIANwMAIARB6NkAakIANwMAIARBoNoAakEANgIAIARBmNoAakIANwMAIARBkNoAakIANwMAIARBiNoAakIANwMAIARBwNoAakEANgIAIARBuNoAakIANwMAIARBsNoAakIANwMAIARBqNoAakIANwMAIARB4NoAakEANgIAIARB2NoAakIANwMAIARB0NoAakIANwMAIARByNoAakIANwMAIARBgNsAakEANgIAIARB+NoAakIANwMAIARB8NoAakIANwMAIARB6NoAakIANwMAIARBoNsAakEANgIAIARBmNsAakIANwMAIARBkNsAakIANwMAIARBiNsAakIANwMAIARBwNsAakEANgIAIARBuNsAakIANwMAIARBsNsAakIANwMAIARBqNsAakIANwMAIARB4NsAakEANgIAIARB2NsAakIANwMAIARB0NsAakIANwMAIARByNsAakIANwMAIARBgNwAakEANgIAIARB+NsAakIANwMAIARB8NsAakIANwMAIARB6NsAakIANwMAIARBoNwAakEANgIAIARBmNwAakIANwMAIARBkNwAakIANwMAIARBiNwAakIANwMAIARBwNwAakEANgIAIARBuNwAakIANwMAIARBsNwAakIANwMAIARBqNwAakIANwMAIARB4NwAakEANgIAIARB2NwAakIANwMAIARB0NwAakIANwMAIARByNwAakIANwMAIARBgN0AakEANgIAIARB+NwAakIANwMAIARB8NwAakIANwMAIARB6NwAakIANwMAIARBoN0AakEANgIAIARBmN0AakIANwMAIARBkN0AakIANwMAIARBiN0AakIANwMAIARBwN0AakEANgIAIARBuN0AakIANwMAIARBsN0AakIANwMAIARBqN0AakIANwMAIARB4N0AakEANgIAIARB2N0AakIANwMAIARB0N0AakIANwMAIARByN0AakIANwMAIARBgN4AakEANgIAIARB+N0AakIANwMAIARB8N0AakIANwMAIARB6N0AakIANwMAIARBoN4AakEANgIAIARBmN4AakIANwMAIARBkN4AakIANwMAIARBiN4AakIANwMAIARBwN4AakEANgIAIARBuN4AakIANwMAIARBsN4AakIANwMAIARBqN4AakIANwMAIARB4N4AakEANgIAIARB2N4AakIANwMAIARB0N4AakIANwMAIARByN4AakIANwMAIARBgN8AakEANgIAIARB+N4AakIANwMAIARB8N4AakIANwMAIARB6N4AakIANwMAIARBoN8AakEANgIAIARBmN8AakIANwMAIARBkN8AakIANwMAIARBiN8AakIANwMAIARBwN8AakEANgIAIARBuN8AakIANwMAIARBsN8AakIANwMAIARBqN8AakIANwMAIARB4N8AakEANgIAIARB2N8AakIANwMAIARB0N8AakIANwMAIARByN8AakIANwMAIARBgOAAakEANgIAIARB+N8AakIANwMAIARB8N8AakIANwMAIARB6N8AakIANwMAIARBoOAAakEANgIAIARBmOAAakIANwMAIARBkOAAakIANwMAIARBiOAAakIANwMAIARBwOAAakEANgIAIARBuOAAakIANwMAIARBsOAAakIANwMAIARBqOAAakIANwMAIARB4OAAakEANgIAIARB2OAAakIANwMAIARB0OAAakIANwMAIARByOAAakIANwMAIARBgOEAakEANgIAIARB+OAAakIANwMAIARB8OAAakIANwMAIARB6OAAakIANwMAIARBoOEAakEANgIAIARBmOEAakIANwMAIARBkOEAakIANwMAIARBiOEAakIANwMAIARBwOEAakEANgIAIARBuOEAakIANwMAIARBsOEAakIANwMAIARBqOEAakIANwMAIARB4OEAakEANgIAIARB2OEAakIANwMAIARB0OEAakIANwMAIARByOEAakIANwMAIARBgOIAakEANgIAIARB+OEAakIANwMAIARB8OEAakIANwMAIARB6OEAakIANwMAIARBoOIAakEANgIAIARBmOIAakIANwMAIARBkOIAakIANwMAIARBiOIAakIANwMAIARBwOIAakEANgIAIARBuOIAakIANwMAIARBsOIAakIANwMAIARBqOIAakIANwMAIARB4OIAakEANgIAIARB2OIAakIANwMAIARB0OIAakIANwMAIARByOIAakIANwMAIARBgOMAakEANgIAIARB+OIAakIANwMAIARB8OIAakIANwMAIARB6OIAakIANwMAIARBoOMAakEANgIAIARBmOMAakIANwMAIARBkOMAakIANwMAIARBiOMAakIANwMAIARBwOMAakEANgIAIARBuOMAakIANwMAIARBsOMAakIANwMAIARBqOMAakIANwMAIARB4OMAakEANgIAIARB2OMAakIANwMAIARB0OMAakIANwMAIARByOMAakIANwMAIARBgOQAakEANgIAIARB+OMAakIANwMAIARB8OMAakIANwMAIARB6OMAakIANwMAIARBmOQAakIANwMAIARBkOQAakIANwMAIARBiOQAakIANwMAQbh+IQUDQEQAAAAAAAAAACEGQQAhB0EAIQhEAAAAAAAAAAAhCQNAIAkgAiAHQZEDbyIKQZEDaiAKIApBAEgbQQR0aiIKKwMAIgsgASAIaiIMQQhqKwMAIg2ioCAKKwMIIg4gDCsDACIPoqEhCSAGIAsgD6KgIA4gDaKgIQYgByAFaiEHIAhBEGoiCEGQMkcNAAsgBUEFdCAEaiIHQZgyaiAGRAAAAAAAEHlAoyIGIAaiIAlEAAAAAAAQeUCjIgkgCaKgIAcQxoCAgAA5AwAgB0GQMmogCTkDACAHQYgyaiAGOQMAIAdBgDJqIAU2AgAgBUHIAUchByAFQQFqIQUgBw0AC0EAIRBBAiEHA0AgBCAHIhFBf2oiDEEFdGoiBygCACIBIAFBH3UiCHMgCGshBSAHKwMYIQkgBysDECELIAcrAwghDSAHKAIEIRIgECEKAkADQCAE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RAAAAAAAQI9AokQAAAAAAADgP6AgABDHgICAAKcLzgsEAn8CfAN+A38jgICAgABBwARrIgIkgICAgABBACEDIAJBuARqQQA2AgAgAkGwBGpCgICAgICAgIjAADcDACACQagEakKAgICAgICAhMAANwMAIAJBmARqQQA2AgAgAkGQBGpCgICAgICAgIjAADcDACACQYgEakKAgICAgICAhMAANwMAIAJB+ANqQQA2AgAgAkHwA2pCgICAgICAgIjAADcDACACQegDakKAgICAgICAhMAANwMAIAJB2ANqQQA2AgAgAkHQA2pCgICAgICAgIjAADcDACACQcgDakKAgICAgICAhMAANwMAIAJBuANqQQA2AgAgAkGwA2pCgICAgICAgIjAADcDACACQagDakKAgICAgICAhMAANwMAIAJBmANqQQA2AgAgAkGQA2pCgICAgICAgIjAADcDACACQYgDakKAgICAgICAhMAANwMAIAJB+AJqQQA2AgAgAkHwAmpCgICAgICAgIjAADcDACACQegCakKAgICAgICAhMAANwMAIAJB2AJqQQA2AgAgAkHQAmpCgICAgICAgIjAADcDACACQcgCakKAgICAgICAhMAANwMAIAJBuAJqQQA2AgAgAkGwAmpCgICAgICAgIjAADcDACACQagCakKAgICAgICAhMAANwMAIAJBmAJqQQA2AgAgAkGQAmpCgICAgICAgIjAADcDACACQYgCakKAgICAgICAhMAANwMAIAJB+AFqQQA2AgAgAkHwAWpCgICAgICAgIjAADcDACACQegBakKAgICAgICAhMAANwMAIAJB2AFqQQA2AgAgAkHQAWpCgICAgICAgIjAADcDACACQcgBakKAgICAgICAhMAANwMAIAJBuAFqQQA2AgAgAkGwAWpCgICAgICAgIjAADcDACACQagBakKAgICAgICAhMAANwMAIAJBmAFqQQA2AgAgAkGQAWpCgICAgICAgIjAADcDACACQYgBakKAgICAgICAhMAANwMAIAJB+ABqQQA2AgAgAkHwAGpCgICAgICAgIjAADcDACACQegAakKAgICAgICAhMAANwMAIAJB2ABqQQA2AgAgAkHQAGpCgICAgICAgIjAADcDACACQcgAakKAgICAgICAhMAANwMAIAJBOGpBADYCACACQTBqQoCAgICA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";
+const EP = { ready: false, e: null, w: 0, h: 0, tq: 0, loops: 0, playing: false, trace: [], tone: null, last: 0, errK: 0 };
+window.EP = EP;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const kIn = document.getElementById("k"), speedIn = document.getElementById("speed"), playBtn = document.getElementById("play");
+// Phones (< 600 px wide) stop at PHONE_MAX circles; larger screens go to 401.
+const PHONE_MAX = 401;
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function maxK() { return isPhone() ? PHONE_MAX : 401; }
+let dirty = true;
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function num(n) { return Number(n).toLocaleString(lang); }
+
+function resize() {
+  const w = Math.max(200, Math.floor(document.getElementById("stage").clientWidth));
+  const h = Math.floor(Math.min(w * 0.8, Math.max(240, innerHeight * 0.5)));
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  EP.w = w; EP.h = h;
+  if (EP.ready) { EP.e.ep_set_size(w, h); applyCap(); clearTrace(); }
+}
+function clearTrace() { EP.trace = []; if (!EP.playing) fullTrace(); dirty = true; }
+// The whole loop of the current drawing (shown when paused).
+function fullTrace() {
+  const e = EP.e, pts = [];
+  for (let i = 0; i <= 400; i++) { const n = e.ep_frame(Math.round(i * 1e6 / 401) % 1000000); pts.push([e.ep_chain(n, 0) / 16, e.ep_chain(n, 1) / 16, i * 2494]); }
+  EP.trace = pts;
+  e.ep_frame(EP.tq);
+}
+function applyCap() {
+  const m = maxK();
+  kIn.max = String(m);
+  const cap = document.getElementById("capnote");
+  cap.hidden = m === 401; cap.textContent = fmt(t("phoneCap"), { m });
+  if (EP.e.ep_k() > m) setK(m);
+}
+function refreshText() {
+  const e = EP.e, k = e.ep_k();
+  kIn.value = k;
+  document.getElementById("count").textContent = k === 1 ? t("one") : fmt(t("count"), { k: num(k) });
+  document.querySelectorAll(".curve").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.curve) === e.ep_curve())));
+  playBtn.textContent = EP.playing ? t("pause") : t("play");
+  const m = e.ep_error(k, 0), x = e.ep_error(k, 1);
+  document.getElementById("errlbl").textContent = fmt(t("errLabel"), { k: k === 1 ? t("one") : fmt(t("count"), { k: num(k) }) });
+  let v;
+  if (m === 0 || x <= -12) v = t("exact");
+  else {
+    const val = m / 100 * Math.pow(10, x);
+    v = fmt(t("errValue"), { v: x >= -4 ? (val * 100).toLocaleString(lang, { maximumSignificantDigits: 3 }) + " %" : (m / 100).toLocaleString(lang, { minimumFractionDigits: 2 }) + "·10" + String(x).replace(/-/g, "⁻").replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]) });
+  }
+  document.getElementById("err").textContent = v;
+  EP.err = { mantissa: m, exponent: x };
+  document.getElementById("errnote").textContent = t("errNote");
+}
+function setK(k) {
+  const e = EP.e;
+  k = Math.max(1, Math.min(maxK(), k));
+  if (k === e.ep_k()) return;
+  e.ep_set_k(k); event("circles", { k });
+  clearTrace(); refreshText();
+}
+function setCurve(c) {
+  EP.e.ep_set_curve(c); event("curve", { c });
+  clearTrace(); refreshText();
+}
+PAGE.onLang = () => { if (EP.ready) { applyCap(); refreshText(); } };
+
+// Sound: only after "Tap for sound" on this page (the iPhone-proven unlock).
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+function updateTone() {
+  if (EP.playing && soundReady()) {
+    const f = EP.e.ep_tone_mhz() / 1000, c = AUDIO.ctx;
+    if (!EP.tone) {
+      playbackSession();
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.035, c.currentTime + 0.2);
+      o.connect(g); g.connect(AUDIO.master); o.start();
+      EP.tone = { o, g }; AUDIO.last = "tone"; AUDIO.count++;
+    }
+    EP.tone.o.frequency.setTargetAtTime(f, c.currentTime, 0.05);
+    EP.toneHz = f;
+  } else stopTone();
+}
+function stopTone() {
+  const tn = EP.tone;
+  if (!tn) return;
+  EP.tone = null;
+  const t0 = AUDIO.ctx.currentTime;
+  tn.g.gain.cancelScheduledValues(t0); tn.g.gain.setValueAtTime(Math.max(0.0001, tn.g.gain.value), t0);
+  tn.g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.15); tn.o.stop(t0 + 0.2);
+}
+function loopClick() { if (soundReady()) { EP.clicks = (EP.clicks || 0) + 1; withAudio("click", (c, t0) => tone(c, t0, 1500, 0.04, "square", 0.04)); } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopTone(); });
+
+function setPlaying(p) {
+  EP.playing = p; event(p ? "play" : "pause");
+  EP.last = performance.now();
+  if (p) EP.trace = []; else { stopTone(); fullTrace(); }
+  refreshText(); dirty = true;
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!EP.ready) return;
+  const e = EP.e;
+  if (EP.playing) {
+    const loopSeconds = 30 / Number(speedIn.value);
+    const dt = Math.max(0, Math.min(0.1, (now - EP.last) / 1000));   // rAF time can be older than EP.last
+    let tq = EP.tq + Math.round(dt / loopSeconds * 1e6);
+    if (tq >= 1000000) { tq -= 1000000; EP.loops++; loopClick(); event("loop", { n: EP.loops }); }
+    EP.tq = tq; dirty = true;
+  }
+  EP.last = now;
+  if (!dirty) return;
+  dirty = false; countFrame();
+  const n = e.ep_frame(EP.tq);
+  if (n < 1) return;
+  if (EP.playing) {
+    const p = EP.loops * 1e6 + EP.tq;
+    EP.trace.push([e.ep_chain(n, 0) / 16, e.ep_chain(n, 1) / 16, p]);
+    while (EP.trace.length > 2 && p - EP.trace[0][2] > 995000) EP.trace.shift();
+  }
+  ctx.clearRect(0, 0, EP.w, EP.h);
+  // target curve, faint
+  ctx.strokeStyle = "#3d4a63"; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let i = 0; i <= 401; i++) { const j = i % 401, x = e.ep_target(j, 0) / 16, y = e.ep_target(j, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+  // circles (those under a third of a pixel are invisible and skipped) and arms
+  ctx.strokeStyle = "rgba(124,138,168,0.55)"; ctx.lineWidth = 1; ctx.beginPath();
+  let drawn = 0;
+  for (let i = 1; i <= n; i++) {
+    const r = e.ep_chain(i, 2) / 16;
+    if (r < 0.33) continue;
+    const cx = e.ep_chain(i - 1, 0) / 16, cy = e.ep_chain(i - 1, 1) / 16;
+    ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, 2 * Math.PI); drawn++;
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(200,210,230,0.7)"; ctx.beginPath();
+  for (let i = 0; i <= n; i++) { const x = e.ep_chain(i, 0) / 16, y = e.ep_chain(i, 1) / 16; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.stroke();
+  // the drawing
+  ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.beginPath();
+  EP.trace.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  ctx.stroke();
+  const tx = e.ep_chain(n, 0) / 16, ty = e.ep_chain(n, 1) / 16;
+  ctx.fillStyle = "#ffb36b"; ctx.beginPath(); ctx.arc(tx, ty, 3.5, 0, 2 * Math.PI); ctx.fill();
+  EP.drawnCircles = drawn;
+  const z = e.ep_zoom_step();
+  document.getElementById("zoomtag").textContent = fmt(t("zoom"), { z: Math.pow(2, z / 16).toLocaleString(lang, { maximumFractionDigits: 1 }) });
+  updateTone();
+}
+
+// ---- Touch: pinch and wheel zoom about the centre; double tap fits ----
+const pointers = new Map();
+let pinch = null, zoomRest = 0, lastTap = { t: 0, x: 0, y: 0 }, moved = 0;
+function local(ev) { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; }
+function zoom(d16) {
+  zoomRest += d16;
+  const i = Math.trunc(zoomRest);
+  if (i) { const z0 = EP.e.ep_zoom_step(); EP.e.ep_zoom(i); zoomRest -= i; if (EP.e.ep_zoom_step() !== z0) clearTrace(); }
+}
+function pinchDist() { const [a, b] = [...pointers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; }
+cv.addEventListener("pointerdown", (ev) => {
+  if (!EP.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic or already gone */ }
+  pointers.set(ev.pointerId, local(ev)); moved = 0;
+  if (pointers.size === 2) pinch = pinchDist();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  moved += Math.hypot(p[0] - old[0], p[1] - old[1]);
+  if (pointers.size === 2 && pinch) { const d = pinchDist(); zoom(16 * Math.log2(d / pinch)); pinch = d; moved += 99; }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom_step: EP.e.ep_zoom_step() }); pinch = null; }
+  if (pointers.size === 0 && moved < 10 && ev.type === "pointerup") {
+    const now = performance.now();
+    if (now - lastTap.t < 320 && Math.hypot(p[0] - lastTap.x, p[1] - lastTap.y) < 30) {
+      EP.e.ep_zoom(-10000); zoomRest = 0; clearTrace(); event("double_tap_fit"); lastTap.t = 0;
+    } else lastTap = { t: now, x: p[0], y: p[1] };
+  }
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("gesturestart", (ev) => ev.preventDefault());
+cv.addEventListener("wheel", (ev) => { if (!EP.ready) return; ev.preventDefault(); zoom(Math.max(-16, Math.min(16, -ev.deltaY / 12))); }, { passive: false });
+cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+
+document.querySelectorAll(".curve").forEach((b) => b.addEventListener("click", () => setCurve(Number(b.dataset.curve))));
+document.getElementById("minus").addEventListener("click", () => setK(EP.e.ep_k() - 1));
+document.getElementById("plus").addEventListener("click", () => setK(EP.e.ep_k() + 1));
+kIn.addEventListener("input", () => setK(Number(kIn.value)));
+playBtn.addEventListener("click", () => setPlaying(!EP.playing));
+speedIn.addEventListener("input", () => event("speed", { s: Number(speedIn.value) }));
+window.addEventListener("keydown", (ev) => {
+  if (!EP.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" && ev.key === " ") return;
+  const k = ev.key, c = ev.code;
+  if (k === "+" || k === "=" || c === "NumpadAdd") zoom(8);
+  else if (k === "-" || c === "NumpadSubtract") zoom(-8);
+  else if (k === "ArrowRight") setK(EP.e.ep_k() + 1);
+  else if (k === "ArrowLeft") setK(EP.e.ep_k() - 1);
+  else if (k === " ") { ev.preventDefault(); setPlaying(!EP.playing); }
+  else if (k === "0" || c === "Digit0" || c === "Numpad0") { EP.e.ep_zoom(-10000); clearTrace(); }
+});
+window.addEventListener("resize", resize);
+
+// ---- Start: instantiate from bytes, so any MIME label works ----
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    EP.e = instance.exports;
+    EP.e.it_init();
+    EP.ready = true;
+    resize();
+    EP.playing = !reducedMotion();     // reduced motion: start paused, whole drawing shown
+    if (!EP.playing) fullTrace();
+    refreshText();
+    event("ready", { abi: EP.e.it_abi_version(), version: EP.e.it_version_major() + "." + EP.e.it_version_minor() + "." + EP.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "epicycles/index.html", 0);
+    document.getElementById("errnote").textContent = t("loadError") + " " + err;
+  }
+  EP.last = performance.now();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

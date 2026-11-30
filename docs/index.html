@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<meta name="stamp" content="v0.1.3 b20261130-0034 d07c9a7">
+<meta name="stamp" content="v0.2 b20261130-0058 2f218f3">
 <meta name="description" content="The mathematical arc of The Point at Infinity, step by step, in Plain Ada and WebAssembly.">
 <title>ada-iterative-topology — The Point at Infinity in Plain Ada</title>
 <style>
@@ -178,6 +178,7 @@ const PAGE = { id: "hub", path: "", strings: {
     credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, onLang() {
+  const PAGES = ["pi/", "epicycles/"];
   const ol = document.getElementById("steps");
   ol.innerHTML = "";
   STEP_KEYS.forEach((k, i) => {
@@ -186,7 +187,7 @@ const PAGE = { id: "hub", path: "", strings: {
     li.innerHTML = '<span class="n">' + (i + 1) + '</span><span class="name"></span><span class="what"></span>';
     li.querySelector(".name").textContent = name;
     li.querySelector(".what").textContent = what;
-    if (i === 0) { const a = document.createElement("a"); a.className = "go"; a.href = "pi/"; a.textContent = t("open") + " →"; li.appendChild(a); }
+    if (PAGES[i]) { const a = document.createElement("a"); a.className = "go"; a.href = PAGES[i]; a.textContent = t("open") + " →"; li.appendChild(a); }
     else { const s = document.createElement("span"); s.className = "soon"; s.textContent = t("soon"); li.appendChild(s); }
     ol.appendChild(li);
   });

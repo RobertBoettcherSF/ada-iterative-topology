@@ -4,6 +4,7 @@ with Polygon_Pi;         use Polygon_Pi;
 with Polygon_View;       use Polygon_View;
 with Pi_Sound;
 with Epicycles;
+with Lissajous;
 with Real_Math;          use Real_Math;
 
 package body Host_API is
@@ -37,7 +38,16 @@ package body Host_API is
    end record;
    Ep : Epicycle_State;
 
-   function ABI_Version return Integer is (4);
+   --  Lissajous page state (v0.3).
+   type Lissajous_State is record
+      Index  : Lissajous.Ratio_Index := 2;
+      Phase  : Lissajous.Phase_Degrees := 90;
+      Detune : Lissajous.Detune_Milli := 0;
+      Wd, Ht : Pixels := 390;
+   end record;
+   Li : Lissajous_State;
+
+   function ABI_Version return Integer is (5);
    function Version_Major return Integer is (Iterative_Topology.Version_Major);
    function Version_Minor return Integer is (Iterative_Topology.Version_Minor);
    function Version_Patch return Integer is (Iterative_Topology.Version_Patch);
@@ -60,6 +70,7 @@ package body Host_API is
       Ep.Ht := 390;
       Ep.Zoom := 0;
       Ep.Chain := [others => (0.0, 0.0)];
+      Li := (Index => 2, Phase => 90, Detune => 0, Wd => 390, Ht => 390);
       Ready := True;
    end Init;
 
@@ -418,5 +429,77 @@ package body Host_API is
 
    function EP_Tone_Mhz return Integer is
      (if Ready then Epicycles.Tone_Millihertz (EP_Tip_Ratio_Milli) else -1);
+
+   ---------------------------------------------------------------------
+   --  Lissajous
+   ---------------------------------------------------------------------
+
+   function LI_Ratios return Integer is (Lissajous.Ratio_Index'Last + 1);
+
+   function LI_Part (I, Which : Integer) return Integer is
+     (if I in Lissajous.Ratio_Index and then Which in 0 .. 1
+      then (if Which = 0 then Lissajous.Ratios (I).A else Lissajous.Ratios (I).B)
+      else -1);
+
+   procedure LI_Set_Ratio (I : Integer) is
+   begin
+      if Ready and then I in Lissajous.Ratio_Index then
+         Li.Index := I;
+      end if;
+   end LI_Set_Ratio;
+
+   function LI_Ratio return Integer is (if Ready then Li.Index else -1);
+
+   procedure LI_Set_Phase (Degrees : Integer) is
+   begin
+      if Ready and then Degrees in Lissajous.Phase_Degrees then
+         Li.Phase := Degrees;
+      end if;
+   end LI_Set_Phase;
+
+   function LI_Phase return Integer is (if Ready then Li.Phase else -1);
+
+   procedure LI_Set_Detune (Milli : Integer) is
+   begin
+      if Ready and then Milli in Lissajous.Detune_Milli then
+         Li.Detune := Milli;
+      end if;
+   end LI_Set_Detune;
+
+   function LI_Detune return Integer is (if Ready then Li.Detune else -1);
+
+   procedure LI_Set_Size (W, H : Integer) is
+   begin
+      if Ready and then W in Pixels and then H in Pixels then
+         Li.Wd := W;
+         Li.Ht := H;
+      end if;
+   end LI_Set_Size;
+
+   --  The box -1 .. 1 fills 84 % of the shorter side.
+   function Li_Scale return Real is (0.42 * Real (Integer'Min (Li.Wd, Li.Ht)));
+
+   function LI_Point (Tq, Field : Integer) return Integer is
+   begin
+      if not Ready or else Tq not in Lissajous.Time_Q or else Field not in 0 .. 1 then
+         return -1;
+      end if;
+      declare
+         P : constant Lissajous.Point :=
+           Lissajous.Point_At (Lissajous.Ratios (Li.Index), Li.Phase, Li.Detune, Tq);
+      begin
+         return (if Field = 0 then To_Sub (Real (Li.Wd) / 2.0 + P.X * Li_Scale)
+                 else To_Sub (Real (Li.Ht) / 2.0 - P.Y * Li_Scale));
+      end;
+   end LI_Point;
+
+   function LI_Box return Integer is (if Ready then To_Sub (Li_Scale) else -1);
+
+   function LI_Returns (Tq : Integer) return Integer is
+     (if Ready and then Tq in Lissajous.Time_Q then Lissajous.Returns (Li.Detune, Tq) else -2);
+
+   function LI_Tone_Mhz (Which : Integer) return Integer is
+     (if Ready and then Which in Lissajous.Which_Tone
+      then Lissajous.Tone_Millihertz (Lissajous.Ratios (Li.Index), Li.Detune, Which) else -1);
 
 end Host_API;

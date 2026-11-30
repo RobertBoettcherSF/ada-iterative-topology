@@ -143,4 +143,38 @@ package Host_API is
    function EP_Tone_Mhz return Integer
      with Export, Convention => C, External_Name => "ep_tone_mhz";
 
+   --  Item 3, Lissajous curves (v0.3). Ratios 0 .. 5: 1:1, 1:2, 2:3, 3:4,
+   --  3:5, 5:4. Time Tq in millionths of the base period (0 .. 2e9).
+   --  Screen coordinates in sixteenths of a pixel, box centred.
+   function LI_Ratios return Integer
+     with Export, Convention => C, External_Name => "li_ratios";
+   function LI_Part (I, Which : Integer) return Integer
+     with Export, Convention => C, External_Name => "li_part";
+   procedure LI_Set_Ratio (I : Integer)
+     with Export, Convention => C, External_Name => "li_set_ratio";
+   function LI_Ratio return Integer
+     with Export, Convention => C, External_Name => "li_ratio";
+   procedure LI_Set_Phase (Degrees : Integer)
+     with Export, Convention => C, External_Name => "li_set_phase";
+   function LI_Phase return Integer
+     with Export, Convention => C, External_Name => "li_phase";
+   procedure LI_Set_Detune (Milli : Integer)
+     with Export, Convention => C, External_Name => "li_set_detune";
+   function LI_Detune return Integer
+     with Export, Convention => C, External_Name => "li_detune";
+   procedure LI_Set_Size (W, H : Integer)
+     with Export, Convention => C, External_Name => "li_set_size";
+   --  Field 0 x, 1 y of the pen at time Tq (-1 when Tq is out of range).
+   function LI_Point (Tq, Field : Integer) return Integer
+     with Export, Convention => C, External_Name => "li_point";
+   --  Half the box side in sixteenths of a pixel.
+   function LI_Box return Integer
+     with Export, Convention => C, External_Name => "li_box";
+   --  Returns to the start by time Tq; -1 when detuned (never closes).
+   function LI_Returns (Tq : Integer) return Integer
+     with Export, Convention => C, External_Name => "li_returns";
+   --  The two tones in millihertz: 0 for x (a'), 1 for y (b).
+   function LI_Tone_Mhz (Which : Integer) return Integer
+     with Export, Convention => C, External_Name => "li_tone_mhz";
+
 end Host_API;

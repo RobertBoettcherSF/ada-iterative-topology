@@ -5,14 +5,16 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 
 - Live: https://robertboettchersf.github.io/ada-iterative-topology/ (hub) ·
   step 1: https://robertboettchersf.github.io/ada-iterative-topology/pi/ ·
-  step 2: https://robertboettchersf.github.io/ada-iterative-topology/epicycles/
+  step 2: https://robertboettchersf.github.io/ada-iterative-topology/epicycles/ ·
+  step 3: https://robertboettchersf.github.io/ada-iterative-topology/lissajous/
 - Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md) · web-safe checklist: [docs/WEB_SAFE.md](docs/WEB_SAFE.md)
 
 | Step | Page | Status |
 | --- | --- | --- |
 | 1 Archimedes' π (hexagon doubled to 786,432 sides) | `docs/pi/` | v0.1.3 |
 | 2 Fourier epicycles (up to 401 turning circles draw ∞, square, heart, star) | `docs/epicycles/` | v0.2.1 |
-| 3 Lissajous · 4 Collatz · 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
+| 3 Lissajous curves (ratios 1:1 … 5:4, phase, detune: closed or open) | `docs/lissajous/` | v0.3 |
+| 4 Collatz · 4 Collatz · 5 Mandelbrot · 6 Riemann sphere · 7 Hopf fibration · 8 physics toys | one page each | planned |
 
 ## Commands
 
@@ -37,6 +39,13 @@ Prints Archimedes' table: 18 rows from 6 to 786,432 sides.
 
 Prints, for each curve, the largest error of the drawing with 1, 3, 10, 30, 100 and 401 circles.
 
+```
+./bin/it lissajous
+```
+
+Prints, for each ratio, the two tones and the pen at the start and after one turn (in tune: the
+same point; detuned by 0.03: another one).
+
 Optional, bot side or wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
 (never downloaded by these scripts):
 
@@ -46,21 +55,21 @@ Optional, bot side or wherever AdaWebPack is installed under `~/toolchains/adawe
 python3 tools/smoke_web.py
 ```
 
-`build.sh` writes `docs/index.html`, `docs/pi/index.html`, `docs/epicycles/index.html` and a
-`version.txt` beside each.
+`build.sh` writes `docs/index.html`, `docs/pi/index.html`, `docs/epicycles/index.html`,
+`docs/lissajous/index.html` and a `version.txt` beside each.
 `determinism.sh` checks that the native and WebAssembly builds print identical numbers.
-`smoke_web.py` drives all three pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
+`smoke_web.py` drives all four pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
 sizes (touch: drag, pinch, double tap) and at 1280 px.
 
 If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
 
 ## Local zip
 
-`make zip` writes `zips/ada-iterative-topology-v0.2.1.zip`, which unpacks to
-`ada-iterative-topology-v0.2.1/`. Then, one command per step:
+`make zip` writes `zips/ada-iterative-topology-v0.3.zip`, which unpacks to
+`ada-iterative-topology-v0.3/`. Then, one command per step:
 
 ```
-cd ada-iterative-topology-v0.2.1
+cd ada-iterative-topology-v0.3
 ```
 
 ```
@@ -75,6 +84,10 @@ make test > results.txt 2>&1
 ./bin/it epicycles >> results.txt
 ```
 
+```
+./bin/it lissajous >> results.txt
+```
+
 Upload `results.txt`.
 
 ## Layout
@@ -87,7 +100,8 @@ src/core/   Plain Ada core, web-safe (no heap, tasking, exceptions or I/O)
             polygon_view.*          view, zoom, traced and clipped screen segments
             pi_sound.*              notes for item 1
             epicycles.*             curves, discrete Fourier transform, circle chains (item 2)
-            host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*)
+            lissajous.*             ratios, gcd, pen position, returns, tones (item 3)
+            host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*, li_*)
 src/cli/    it_cli.adb, raw_report.*  native runner (Text_IO allowed)
 tests/      smoke.adb, tests.gpr, determinism.sh, wasm_raw.js, check_version.sh
 web/        page templates and the shared shell (languages, sound, Debug/F9 report)

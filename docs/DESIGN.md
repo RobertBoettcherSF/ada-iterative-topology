@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.2.1
+# ada-iterative-topology — design 0.3
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -83,7 +83,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 
 1. Skeleton + Polygon_Pi + touch page (v0.1) — landed, see section 10.
 2. Fourier epicycles — landed as v0.2, see section 10b.
-3. Lissajous: whole-number a:b closes (period from gcd); detune slider, "not closed after N turns". v0.3.
+3. Lissajous curves — landed as v0.3, see section 10c.
 4. Collatz: `Unsigned_64` orbits with an overflow precondition, steps, peak, 4-2-1 detection;
    27 → 111 steps, peak 9,232; stopping-time chart, tap a bar for its orbit. v0.4.
 5. Mandelbrot: escape time into a fixed buffer, pinch zoom and pan, honest depth limit. v0.5.
@@ -230,22 +230,41 @@ tick (gain 0.01, was a square click at 0.04). Circles are drawn 1.4 px wide and 
 from the centre to the pen 2 px and near-white, both 1.5× on phones and never under 2 device
 pixels; circles down to ¼ px radius are shown; the pen has a bright dot (white core, orange ring).
 
-## 11. Planned package specs (items 3–8)
+## 10c. Item 3 as landed (v0.3, Go "OK" 11:42, 2026-11-30)
+
+**Background.** A point moving along two perpendicular sine waves draws a Lissajous curve; a
+whole-number frequency ratio closes it, an irrational one never does (Wikipedia,
+[Lissajous curve](https://en.wikipedia.org/wiki/Lissajous_curve)). Paraphrased.
+
+**Kernel** (`Lissajous`, Pure, no heap). `Point_At` gives x = sin (a′t + δ), y = sin (b t) with
+a′ = a + detune/1000 (detune −100 … 100), δ in whole degrees 0 … 180 and t = 2π · Tq / 10⁶ (Tq:
+millionths of a turn, up to 2,000 turns); its postcondition keeps the pen in the box. Ratios: 1:1,
+1:2, 2:3, 3:4, 3:5, 5:4, all coprime (`Gcd`, whose postcondition says it divides both and nothing
+larger does). The curve repeats after 2π / gcd (a, b), so in tune the pen is back at the start
+after every turn (`Closing_Loops` = 1, `Returns` = Tq / 10⁶); detuned it never is (`Returns` = −1).
+`Tone_Millihertz`: 110 Hz × a′ and 110 Hz × b, so the ratio is heard as an interval (2:3 is a fifth,
+220 and 330 Hz) and, detuned, beats. Tests: every ratio closes within 10⁻¹² after 1 and 7 turns at
+four phases; detuned by 0.03 it misses by more than 10⁻³; 1:1 at 0°, 45° and 90° is exactly a
+line, the ellipse x² − 2xy cos δ + y² = sin² δ and the unit circle.
+
+**Interface** (ABI 5): `li_ratios`, `li_part`, `li_set_ratio`, `li_ratio`, `li_set_phase`,
+`li_phase`, `li_set_detune`, `li_detune`, `li_set_size`, `li_point` (1/16 px, box centred, half-side
+42 % of the shorter canvas side), `li_box`, `li_returns`, `li_tone_mhz`.
+
+**Page** `docs/lissajous/` (v0.1 look, v0.2.1 lines): the box with its axes, the orange curve
+(2.2 px, 3.3 px on phones), dashed guides from the box edges to the pen and the bright pen dot;
+six ratio buttons; Phase and Detune sliders with readouts; Play/Pause and Speed (24 s to 2.4 s per
+turn); the counter "Back at the start n times" or "Open: never back at the start". In tune the
+last turn is kept (the closed curve); detuned, up to 40 turns pile up and fill the box. Paused or
+under reduced motion (starts paused) it shows the whole curve: one turn, or 12 when detuned. Sound
+only after "Tap for sound": two sines of peak gain 0.004 each (0.008 together), 0.8 s fade-in,
+0.6 s glides.
+
+## 11. Planned package specs (items 4–8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Real_Math; use Real_Math;
-package Lissajous is
-   subtype Ratio_Part is Positive range 1 .. 64;
-   function Gcd (A, B : Positive) return Positive with Post => A mod Gcd'Result = 0 and B mod Gcd'Result = 0;
-   --  x = sin (A t + phase), y = sin (B t) repeats after t = 2 pi / Gcd (A, B): it always closes
-   function Period_Divisor (A, B : Ratio_Part) return Positive
-     with Post => Period_Divisor'Result = Gcd (A, B);
-   procedure Point_At (A, B : Ratio_Part; Detune_Milli : Integer; Phase, T : Real; X, Y : out Real)
-     with Pre => Detune_Milli in -1_000 .. 1_000, Post => X in -1.0 .. 1.0 and Y in -1.0 .. 1.0;
-end Lissajous;
-
 with Interfaces; use Interfaces;
 package Collatz is
    Limit : constant Unsigned_64 := (Unsigned_64'Last - 1) / 3;

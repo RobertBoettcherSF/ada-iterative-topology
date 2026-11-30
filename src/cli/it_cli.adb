@@ -29,7 +29,7 @@ procedure It_Cli is
 
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | epicycles | raw");
+      Put_Line ("usage: it --version | pi | epicycles | lissajous | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
@@ -83,6 +83,25 @@ begin
          end;
       end loop;
       EP_Set_Curve (0);
+   elsif Argument (1) = "lissajous" then
+      Put_Line ("Lissajous: x = sin (a t + 90 deg), y = sin (b t); pen position in 1/16 px (box half-side "
+                & Img (LI_Box) & ")");
+      Put_Line ("ratio  tones (mHz)          start          after 1 period   after 1 period, detuned +0.03");
+      for R in 0 .. LI_Ratios - 1 loop
+         LI_Set_Ratio (R);
+         LI_Set_Detune (0);
+         declare
+            Line : constant String :=
+              Img (LI_Part (R, 0)) & ":" & Img (LI_Part (R, 1)) & "    " & Img (LI_Tone_Mhz (0)) & " " & Img (LI_Tone_Mhz (1))
+              & "    " & Img (LI_Point (0, 0)) & "," & Img (LI_Point (0, 1))
+              & "    " & Img (LI_Point (1_000_000, 0)) & "," & Img (LI_Point (1_000_000, 1));
+         begin
+            LI_Set_Detune (30);
+            Put_Line (Line & "        " & Img (LI_Point (1_000_000, 0)) & "," & Img (LI_Point (1_000_000, 1)));
+         end;
+      end loop;
+      LI_Set_Ratio (2);
+      LI_Set_Detune (0);
    elsif Argument (1) = "raw" then
       Raw_Report.Print;
    else

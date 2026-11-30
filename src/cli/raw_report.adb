@@ -65,6 +65,8 @@ package body Raw_Report is
    Count_Levels    : constant Level_List := [1, 3, 10, 30, 100, 401];
    Chain_Counts    : constant Level_List := [1, 25, 401];
    Times           : constant Level_List := [0, 123_457, 500_000, 876_543];
+   Detunes         : constant Level_List := [0, -37, 100];
+   Phases          : constant Level_List := [0, 45, 90, 180];
 
    procedure Print is
    begin
@@ -132,6 +134,33 @@ package body Raw_Report is
       end loop;
       EP_Set_Curve (0);
       EP_Set_K (EP_Circles);
+      --  Lissajous (v0.3): pen checksums for every ratio, in tune and detuned.
+      LI_Set_Size (390, 520);
+      for R in 0 .. LI_Ratios - 1 loop
+         LI_Set_Ratio (R);
+         for D of Detunes loop
+            LI_Set_Detune (D);
+            for Ph of Phases loop
+               LI_Set_Phase (Ph);
+               declare
+                  Sum : Long_Long_Integer := 0;
+               begin
+                  for I in 0 .. 400 loop
+                     Sum := Sum + Long_Long_Integer (LI_Point (I * 1_234_567, 0)) * Long_Long_Integer (I + 1)
+                                + Long_Long_Integer (LI_Point (I * 1_234_567, 1)) * Long_Long_Integer (I + 2);
+                  end loop;
+                  Put_Line ("lis ratio " & Img (R) & " detune " & Img (D) & " phase " & Img (Ph)
+                            & " start " & Img (LI_Point (0, 0)) & " " & Img (LI_Point (0, 1))
+                            & " returns " & Img (LI_Returns (1_999_999_999))
+                            & " tones " & Img (LI_Tone_Mhz (0)) & " " & Img (LI_Tone_Mhz (1))
+                            & " sum " & LImg (Sum));
+               end;
+            end loop;
+         end loop;
+      end loop;
+      LI_Set_Ratio (2);
+      LI_Set_Detune (0);
+      LI_Set_Phase (90);
    end Print;
 
 end Raw_Report;

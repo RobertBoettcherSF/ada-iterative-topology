@@ -9,6 +9,7 @@ with Polygon_View; use Polygon_View;
 with Host_API;     use Host_API;
 with Pi_Sound;     use Pi_Sound;
 with Epicycles;
+with Lissajous;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -25,6 +26,8 @@ procedure Smoke is
    end Check;
 
    type Count_List is array (Positive range <>) of Epicycles.Circle_Count;
+   type Phase_List is array (Positive range <>) of Lissajous.Phase_Degrees;
+   function To_Sub_Check (V : Long_Float) return Integer is (Integer (Floor (16.0 * V + 0.5)));
    T : constant Table := Build;
    A : constant Angle_Table := Make_Angles;
 begin
@@ -138,8 +141,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 4 and then Version_Major = 0 and then Version_Minor = 2
-          and then Version_Patch = 1, "versions 0.2.1, ABI 4");
+   Check (ABI_Version = 5 and then Version_Major = 0 and then Version_Minor = 3
+          and then Version_Patch = 0, "versions 0.3, ABI 5");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -279,6 +282,72 @@ begin
    Check (EP_Curve = 2, "ep_set_curve rejects 9");
    EP_Set_Curve (0);
    EP_Set_K (401);
+
+   --  Lissajous (v0.3)
+   declare
+      use Lissajous;
+      function Dist (P, Q : Lissajous.Point) return Real is
+        (Sqrt (Real'Min (Max_Sqrt_Arg, (P.X - Q.X) ** 2 + (P.Y - Q.Y) ** 2)));
+      Worst : Real := 0.0;
+   begin
+      Check (Gcd (2, 3) = 1 and then Gcd (4, 6) = 2 and then Gcd (8, 8) = 8 and then Gcd (1, 7) = 1, "Gcd");
+      for I in Ratio_Index loop
+         declare
+            R    : constant Ratio := Ratios (I);
+            Name : constant String := Integer'Image (R.A) & " :" & Integer'Image (R.B);
+         begin
+            Check (Gcd (R.A, R.B) = 1, Name & ": coprime");
+            for Ph of Phase_List'[0, 45, 90, 180] loop
+               Worst := Real'Max (Worst, Dist (Point_At (R, Ph, 0, 0), Point_At (R, Ph, 0, Loop_Q)));
+               Worst := Real'Max (Worst, Dist (Point_At (R, Ph, 0, 123_456), Point_At (R, Ph, 0, 7 * Loop_Q + 123_456)));
+            end loop;
+            Check (Dist (Point_At (R, 90, 30, 0), Point_At (R, 90, 30, Loop_Q)) > 1.0E-3,
+                   Name & ": detuned by 0.03 it does not close after one period");
+            Check (Tone_Millihertz (R, 0, 0) * R.B = Tone_Millihertz (R, 0, 1) * R.A,
+                   Name & ": tones in the ratio a : b");
+         end;
+      end loop;
+      Check (Worst < 1.0E-12, "every ratio closes after each period (max gap" & Real'Image (Worst) & ")");
+      --  1:1: phase 0 is a line, 90 a circle, 45 an ellipse x^2 - 2xy cos d + y^2 = sin^2 d
+      declare
+         L, C, E : Real := 0.0;
+      begin
+         for K in 0 .. 200 loop
+            declare
+               Tq : constant Time_Q := K * 4_999;
+               P0 : constant Lissajous.Point := Point_At (Ratios (0), 0, 0, Tq);
+               P9 : constant Lissajous.Point := Point_At (Ratios (0), 90, 0, Tq);
+               P4 : constant Lissajous.Point := Point_At (Ratios (0), 45, 0, Tq);
+               Cd : constant Real := Cos (Pi_Reference / 4.0);
+            begin
+               L := Real'Max (L, abs (P0.X - P0.Y));
+               C := Real'Max (C, abs (P9.X ** 2 + P9.Y ** 2 - 1.0));
+               E := Real'Max (E, abs (P4.X ** 2 - 2.0 * P4.X * P4.Y * Cd + P4.Y ** 2 - 0.5));
+            end;
+         end loop;
+         Check (L < 1.0E-12 and then C < 1.0E-12 and then E < 1.0E-12, "1:1 at phase 0, 45, 90: line, ellipse, circle");
+      end;
+      Check (Closing_Loops (0) = 1 and then Closing_Loops (5) = 0, "Closing_Loops");
+      Check (Returns (0, 3_500_000) = 3 and then Returns (-7, 3_500_000) = -1, "Returns");
+      Check (Tone_Millihertz (Ratios (5), 0, 0) = 550_000 and then Tone_Millihertz (Ratios (0), 10, 0) = 111_100,
+             "Tone_Millihertz 5 x 110 Hz, detuned 1.01 x 110 Hz");
+   end;
+
+   --  Host_API Lissajous
+   Check (LI_Ratios = 6 and then LI_Ratio = 2 and then LI_Phase = 90 and then LI_Detune = 0, "li defaults: 2:3, 90 degrees, in tune");
+   Check (LI_Part (2, 0) = 2 and then LI_Part (2, 1) = 3 and then LI_Part (6, 0) = -1, "li_part");
+   LI_Set_Size (390, 390);
+   Check (LI_Box = To_Sub_Check (0.42 * 390.0), "li_box");
+   Check (LI_Point (0, 0) = 16 * 195 + LI_Box and then LI_Point (0, 1) = 16 * 195, "li pen starts at (sin 90, 0)");
+   Check (LI_Point (-1, 0) = -1 and then LI_Point (0, 2) = -1, "li_point rejects bad input");
+   Check (LI_Returns (2_500_000) = 2 and then LI_Tone_Mhz (0) = 220_000 and then LI_Tone_Mhz (1) = 330_000, "li returns, tones");
+   LI_Set_Detune (25);
+   Check (LI_Detune = 25 and then LI_Returns (2_500_000) = -1 and then LI_Tone_Mhz (0) = 222_750, "li detuned: open");
+   LI_Set_Detune (101);
+   LI_Set_Phase (181);
+   LI_Set_Ratio (-1);
+   Check (LI_Detune = 25 and then LI_Phase = 90 and then LI_Ratio = 2, "li setters reject out-of-range values");
+   LI_Set_Detune (0);
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

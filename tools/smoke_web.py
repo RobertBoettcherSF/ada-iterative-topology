@@ -208,6 +208,96 @@ def epicycles(page, tag, phone, browser_name, w):
           tag + ": report has the tap-for-sound outcome and a running context")
 
 
+def lissajous(page, tag, phone, browser_name, w):
+    """Item 3 (v0.3): reached from the hub's third Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(2).click()
+    page.wait_for_function("window.LI && LI.ready", timeout=15000)
+    tag = tag + " lis"
+    check(page.url.endswith("/docs/lissajous/"), tag + ": hub links to lissajous/")
+    common(page, tag)
+    e = "LI.e."
+    check(page.locator("#ratios button").count() == 6 and [b.inner_text() for b in page.locator("#ratios button").all()]
+          == ["1:1", "1:2", "2:3", "3:4", "3:5", "5:4"], tag + ": six ratio buttons")
+    check(page.locator("#ratios button").nth(2).get_attribute("aria-pressed") == "true" and page.evaluate(e + "li_phase()") == 90,
+          tag + ": 2:3 at 90 degrees by default")
+    check(page.evaluate("LI.playing") is True, tag + ": plays on load")
+    page.wait_for_timeout(300)
+    check(page.evaluate("LI.tones") is None, tag + ": no sound before Tap for sound")
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    try:
+        page.wait_for_function("AUDIO.test && AUDIO.ctx.state === 'running' && LI.tones", timeout=6000)
+    except Exception:
+        pass
+    check(page.evaluate("!!LI.tones && LI.tones.length === 2 && LI.tones.every((t) => t.o.type === 'sine' && t.peak <= 0.004)"),
+          tag + ": two quiet sines after Tap for sound (each <= 0.004)")
+    check(page.evaluate("LI.toneHz && Math.abs(LI.toneHz[0] / LI.toneHz[1] - 2 / 3) < 1e-9 && LI.toneHz[0] === 220"),
+          tag + ": tones 220 and 330 Hz, ratio 2:3 " + json.dumps(page.evaluate("LI.toneHz")))
+    page.evaluate("() => { const s = document.getElementById('speed'); s.value = '10'; s.dispatchEvent(new Event('input')); }")
+    try:
+        page.wait_for_function(LI_RET + " >= 1", timeout=8000)
+    except Exception:
+        pass
+    check(page.evaluate(LI_RET) >= 1 and ("once" in page.locator("#loops").inner_text() or "times" in page.locator("#loops").inner_text()),
+          tag + ": loop counter counts returns (" + page.locator("#loops").inner_text() + ")")
+    box = page.evaluate("""() => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const [x, y] of LI.trace) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      const B = LI.e.li_box() / 16; return { w: (x1 - x0) / B, h: (y1 - y0) / B, cx: (x0 + x1) / 2 - LI.w / 2, cy: (y0 + y1) / 2 - LI.h / 2 }; }""")
+    check(box["w"] > 1.95 and box["h"] > 1.95 and abs(box["cx"]) < 2 and abs(box["cy"]) < 2, tag + ": closed 2:3 curve fills the box, centred " + json.dumps(box))
+    ln = page.evaluate("LI.lines")
+    check(ln["curve"] >= (3.3 if phone else 2.2) and ln["dot"] >= (7.5 if phone else 5), tag + ": thick curve and pen dot " + json.dumps(ln))
+    page.screenshot(path=os.path.join(SHOTS, f"lis-{browser_name}-{w}.png"), full_page=False)
+    # 1:1 and phase: line, ellipse, circle (paused: whole curve)
+    page.locator("#play").click()
+    check(page.evaluate("LI.playing") is False and page.evaluate("LI.tones") is None, tag + ": pause stops the tones")
+    page.locator("#ratios button").nth(0).click()
+    def set_range(sel, v):
+        page.evaluate(f"() => {{ const s = document.querySelector('{sel}'); s.value = '{v}'; s.dispatchEvent(new Event('input')); }}")
+    shape = """() => { const B = LI.e.li_box() / 16, cx = LI.w / 2, cy = LI.h / 2; let line = 0, circ = 0;
+      for (const [x, y] of LI.trace) { const u = (x - cx) / B, v = (cy - y) / B; line = Math.max(line, Math.abs(u - v)); circ = Math.max(circ, Math.abs(u * u + v * v - 1)); }
+      return { line, circ, n: LI.trace.length }; }"""
+    set_range("#phase", 0)
+    s0 = page.evaluate(shape)
+    set_range("#phase", 90)
+    s9 = page.evaluate(shape)
+    set_range("#phase", 45)
+    s4 = page.evaluate(shape)
+    check(s0["line"] < 0.02 and s9["circ"] < 0.02 and s4["line"] > 0.3 and s4["circ"] > 0.1,
+          tag + ": 1:1 phase 0 line, 90 circle, 45 ellipse " + json.dumps([s0, s9, s4]))
+    check(page.locator("#phaseval").inner_text() == "45°", tag + ": phase readout")
+    # detune: open, never back at the start, fills more of the box
+    def coverage():
+        return page.evaluate("""() => { const B = LI.e.li_box() / 16, cx = LI.w / 2, cy = LI.h / 2, cells = new Set();
+          for (const [x, y] of LI.trace) cells.add(Math.floor(((x - cx) / B + 1) * 10) + "," + Math.floor(((cy - y) / B + 1) * 10));
+          return cells.size; }""")
+    page.locator("#ratios button").nth(2).click()
+    set_range("#phase", 90)
+    c0 = coverage()
+    set_range("#detune", 30)
+    c1 = coverage()
+    check(page.evaluate(e + "li_detune()") == 30 and page.evaluate(e + "li_returns(5000000)") == -1 and "Open" in page.locator("#loops").inner_text(),
+          tag + ": detuned shows open")
+    check(c1 > 1.5 * c0, tag + f": detuned curve fills more of the box ({c0} -> {c1} cells)")
+    check("2.030 : 3" in page.locator("#ratiotag").inner_text(), tag + ": ratio tag 2.030 : 3")
+    page.screenshot(path=os.path.join(SHOTS, f"lis-open-{browser_name}-{w}.png"), full_page=False)
+    page.locator("#play").click()
+    page.wait_for_timeout(1200)
+    tz = page.evaluate("LI.toneHz")
+    check(page.evaluate("!!LI.tones") and abs(tz[0] - 223.3) < 0.01, tag + ": detuned tone 223.3 Hz against 330 Hz " + json.dumps(tz))
+    set_range("#detune", 0)
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("ratio") == "2:3" and st.get("phase") == 90 and st.get("detune_milli") == 0 and st.get("playing") is True,
+          tag + ": report settings " + json.dumps(st))
+
+
+LI_RET = "LI.e.li_returns(LI.tq)"
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -257,8 +347,9 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        check(page.locator("a.go").count() == 2 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/",
-              tag + " hub: steps 1 and 2 are open, step 2 links to epicycles/")
+        check(page.locator("a.go").count() == 3 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
+              and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/",
+              tag + " hub: steps 1-3 are open (pi/, epicycles/, lissajous/)")
         page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
@@ -362,6 +453,7 @@ def run(pw, browser_name, base):
         check("côtés" in page.locator("#sides").inner_text(), tag + " pi: French labels")
         page.locator(".flag[data-lang=en-GB]").click()
         epicycles(page, tag, phone, browser_name, w)
+        lissajous(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -375,6 +467,9 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/epicycles/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.EP && EP.ready", timeout=15000)
         check(page.evaluate("EP.e.ep_circles()") == 401, f"{browser_name}: epicycles with wasm served as {label}")
+        page.goto(base + f"/docs/lissajous/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.LI && LI.ready", timeout=15000)
+        check(page.evaluate("LI.e.li_ratios()") == 6, f"{browser_name}: lissajous with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
@@ -384,6 +479,9 @@ def run(pw, browser_name, base):
     page.goto(base + "/docs/epicycles/index.html")
     page.wait_for_function("window.EP && EP.ready", timeout=15000)
     check(page.evaluate("EP.playing") is False and page.evaluate("EP.trace.length") >= 400, f"{browser_name}: epicycles start paused under reduced motion, whole drawing shown")
+    page.goto(base + "/docs/lissajous/index.html")
+    page.wait_for_function("window.LI && LI.ready", timeout=15000)
+    check(page.evaluate("LI.playing") is False and page.evaluate("LI.trace.length") >= 1600, f"{browser_name}: lissajous starts paused under reduced motion, whole curve shown")
     ctx.close()
     browser.close()
 

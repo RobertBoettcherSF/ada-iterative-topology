@@ -2,6 +2,6 @@
 --  one Plain Ada kernel per item. Root package: version only.
 package Iterative_Topology with Pure is
    Version_Major : constant := 0;
-   Version_Minor : constant := 2;
-   Version_Patch : constant := 1;      --  D-005 vMAJOR.MINOR.PATCH
+   Version_Minor : constant := 3;
+   Version_Patch : constant := 0;      --  D-005 vMAJOR.MINOR.PATCH
 end Iterative_Topology;

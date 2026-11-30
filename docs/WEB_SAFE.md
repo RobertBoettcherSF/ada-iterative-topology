@@ -1,7 +1,7 @@
 # Web-safe Ada subset: checklist for the core
 
 Template from `ada-bot-brain` (`PRACTICES.md`, "Web-safe Ada subset"), ticked for
-ada-iterative-topology at **v0.2.1**. The core is everything in `src/core/`. The native runner
+ada-iterative-topology at **v0.3**. The core is everything in `src/core/`. The native runner
 (`src/cli/`) and the tests are not bound by this list.
 
 - [x] No tasking
@@ -16,7 +16,9 @@ ada-iterative-topology at **v0.2.1**. The core is everything in `src/core/`. The
       `Vertex_Index`, `Zoom_Step`, `Pixels`, `Screen_Coord`, `Mantissa_3`, `Shrink`, `Millihertz`; `Pre`/`Post` on `Sqrt`, `Floor`,
       `Build` (every row brackets pi, bounds tighten), `Make_Angles`, `Vertex`, `Nearest_Index`,
       `Pan`, `Zoom_At`, `Zoom_Centred`, `Zoom_To_Edge`, `Sin_Cos`, the `Epicycles` functions
-      (`Transform`: radii sorted; `Curve_Point`, `Sample`: inside the unit square; `Make_Twiddles`), `Trace`, `Edge_Gap`, `To_Scientific` and the `Pi_Sound`
+      (`Transform`: radii sorted; `Curve_Point`, `Sample`: inside the unit square; `Make_Twiddles`),
+      the `Lissajous` functions (`Gcd` is the greatest common divisor, `Point_At` stays in the box,
+      `Closing_Loops`, `Returns`, `Tone_Millihertz`), `Trace`, `Edge_Gap`, `To_Scientific` and the `Pi_Sound`
       note, beat and drone functions)
 - [x] Functions have no side effects; state is passed in. The one owner of state is `Host_API`
       (angle table, pi table, main and magnifier views, last trace) behind the integer interface; WebAssembly has no
@@ -24,8 +26,8 @@ ada-iterative-topology at **v0.2.1**. The core is everything in `src/core/`. The
 - [x] Native and wasm results must match: Robert chose IEEE binary64 (2026-11-29) instead of
       fixed point, using only `+ - * /`, our own Newton square root and our own `Floor`; no
       `Math.random` or wall clock in the maths. `tests/determinism.sh` compares the native
-      (`-gnata`) and wasm (`-gnatp`) output digit for digit (114 lines at v0.2: item 1 table and
-      views, plus every curve's errors and circle chains for item 2).
+      (`-gnata`) and wasm (`-gnatp`) output digit for digit (186 lines at v0.3: item 1 table and
+      views, item 2's errors and circle chains, item 3's pen for every ratio, phase and detune).
 - [x] English identifiers
 
 Wasm maths pitfalls from the brain: no `Elementary_Functions` (sine and cosine are ours since v0.2), no `Float'Floor`, and

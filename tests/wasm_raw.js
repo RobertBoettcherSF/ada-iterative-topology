@@ -68,5 +68,19 @@ WebAssembly.instantiate(bytes, { env }).then(({ instance }) => {
   }
   e.ep_set_curve(0);
   e.ep_set_k(e.ep_circles());
+  e.li_set_size(390, 520);
+  for (let r = 0; r < e.li_ratios(); r++) {
+    e.li_set_ratio(r);
+    for (const d of [0, -37, 100]) {
+      e.li_set_detune(d);
+      for (const ph of [0, 45, 90, 180]) {
+        e.li_set_phase(ph);
+        let sum = 0n;
+        for (let i = 0; i <= 400; i++) sum += BigInt(e.li_point(i * 1234567, 0)) * BigInt(i + 1) + BigInt(e.li_point(i * 1234567, 1)) * BigInt(i + 2);
+        out.push(`lis ratio ${r} detune ${d} phase ${ph} start ${e.li_point(0, 0)} ${e.li_point(0, 1)} returns ${e.li_returns(1999999999)} tones ${e.li_tone_mhz(0)} ${e.li_tone_mhz(1)} sum ${sum}`);
+      }
+    }
+  }
+  e.li_set_ratio(2); e.li_set_detune(0); e.li_set_phase(90);
   process.stdout.write(out.join("\n") + "\n");
 });

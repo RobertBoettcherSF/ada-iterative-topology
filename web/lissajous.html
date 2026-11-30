@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="Lissajous curves: a whole-number ratio closes the curve, a detuned one never does. Plain Ada in WebAssembly, step 3 of The Point at Infinity.">
+<title>3 · Lissajous curves — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.stage { position: relative; background: #0a0e17; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+#cv { display: block; width: 100%; touch-action: manipulation; }
+.legend { position: absolute; top: 6px; left: 8px; font-size: .8rem; display: flex; gap: 10px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 4px; }
+.ratiotag { position: absolute; top: 6px; right: 8px; font-size: .8rem; color: var(--dim); pointer-events: none; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.ratios { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 12px 0 6px; }
+@media (max-width: 420px) { .ratios { grid-template-columns: repeat(3, 1fr); } }
+.ratios button { padding: 0 4px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.05rem; }
+.ratios button[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.slider { display: grid; grid-template-columns: minmax(84px, auto) 1fr minmax(64px, auto); gap: 8px; align-items: center; margin: 4px 0; }
+.slider .lbl { color: var(--dim); font-size: .9rem; }
+.slider .val { text-align: right; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95rem; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--accent); }
+.playrow { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 10px; align-items: center; margin-top: 6px; }
+.playrow label { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; color: var(--dim); font-size: .9rem; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.readout .v { font-size: 1.15rem; font-weight: 700; color: var(--ok); }
+.readout .v.open { color: var(--warm); }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Lissajous curve"></canvas>
+    <div class="legend"><span style="color:#ffb36b"><i style="background:#ffb36b"></i><span data-t="legendPen"></span></span><span style="color:#7c8aa8"><i style="background:#3d4a63"></i><span data-t="legendBox"></span></span></div>
+    <div class="ratiotag" id="ratiotag"></div>
+  </div>
+  <div class="ratios" id="ratios" role="group" aria-label="ratio"></div>
+  <div class="slider"><span class="lbl" data-t="phase"></span><input id="phase" type="range" min="0" max="180" step="1" value="90" aria-label="phase"><span class="val" id="phaseval"></span></div>
+  <div class="slider"><span class="lbl" data-t="detune"></span><input id="detune" type="range" min="-100" max="100" step="1" value="0" aria-label="detune"><span class="val" id="detuneval"></span></div>
+  <div class="playrow">
+    <button id="play"></button>
+    <label><span data-t="speed"></span><input id="speed" type="range" min="1" max="10" step="1" value="3" aria-label="speed"></label>
+  </div>
+  <div class="readout" aria-live="polite">
+    <div class="v" id="loops"></div>
+    <p class="note" id="loopnote"></p>
+  </div>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const PAGE = { id: "lissajous", path: "lissajous/", strings: {
+  "en-GB": {
+    title: "3 · Lissajous curves",
+    lead: "A pen moves left–right and up–down at two speeds. With a whole-number ratio like 2:3 it comes back to its start and the curve closes; nudge the ratio off and it never closes, slowly filling the box.",
+    legendPen: "pen", legendBox: "box", phase: "Phase", detune: "Detune", speed: "Speed",
+    play: "▶ Play", pause: "⏸ Pause",
+    closed: "Back at the start {n} times: the curve closes", closedOne: "Back at the start once: the curve closes", closedZero: "Closes after one turn",
+    open: "Open: never back at the start", openNote: "The ratio {a} : {b} is not whole, so the pen never returns; the curve slowly fills the box.",
+    closedNote: "Whole-number ratio {a} : {b}: after one full turn the pen is exactly where it began.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>The pen is at <code>x = sin(a·t + δ)</code>, <code>y = sin(b·t)</code>. When a and b are whole numbers, both parts repeat after t = 2π (even after 2π / gcd(a, b)), so the curve closes; a test checks that every ratio is back within 10⁻¹² after each turn. The phase δ morphs the shape: for 1:1, δ = 0 is a line, 45° an ellipse and 90° a circle (tested too).</p><p>Detune adds up to ±0.1 to a. Then a : b is no longer a ratio of whole numbers, the pen never repeats and, given time, passes close to every point of the box.</p><p>Sine is our own Ada code (no maths library), so the browser (WebAssembly) and the native program agree to the last bit; a test compares them. The page talks to Ada in integers only (package Host_API). After “Tap for sound” you hear two quiet sines at 110 Hz × a and 110 Hz × b, so the ratio is a musical interval; detuned, it beats.</p>",
+    credit: "Step 3 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Lissajous_curve\">Lissajous curve</a>. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "3 · Lissajous-Figuren",
+    lead: "Ein Stift bewegt sich mit zwei Tempi nach links–rechts und auf–ab. Bei einem ganzzahligen Verhältnis wie 2:3 kehrt er zum Start zurück und die Kurve schließt sich; verstimmt man es, schließt sie sich nie und füllt langsam das Feld.",
+    legendPen: "Stift", legendBox: "Feld", phase: "Phase", detune: "Verstimmung", speed: "Tempo",
+    play: "▶ Abspielen", pause: "⏸ Pause",
+    closed: "{n}-mal zurück am Start: die Kurve schließt sich", closedOne: "Einmal zurück am Start: die Kurve schließt sich", closedZero: "Schließt sich nach einer Runde",
+    open: "Offen: nie zurück am Start", openNote: "Das Verhältnis {a} : {b} ist nicht ganzzahlig, der Stift kehrt nie zurück; die Kurve füllt langsam das Feld.",
+    closedNote: "Ganzzahliges Verhältnis {a} : {b}: nach einer vollen Runde ist der Stift genau dort, wo er begann.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Der Stift ist bei <code>x = sin(a·t + δ)</code>, <code>y = sin(b·t)</code>. Sind a und b ganze Zahlen, wiederholen sich beide Teile nach t = 2π (sogar nach 2π / ggT(a, b)), die Kurve schließt sich; ein Test prüft, dass jedes Verhältnis nach jeder Runde bis auf 10⁻¹² zurück ist. Die Phase δ verformt die Figur: bei 1:1 ist δ = 0 eine Linie, 45° eine Ellipse, 90° ein Kreis (ebenfalls getestet).</p><p>Die Verstimmung addiert bis zu ±0,1 zu a. Dann ist a : b kein Verhältnis ganzer Zahlen mehr, der Stift wiederholt sich nie und kommt mit der Zeit jedem Punkt des Feldes nahe.</p><p>Der Sinus ist eigener Ada-Code (keine Mathe-Bibliothek), daher stimmen Browser (WebAssembly) und natives Programm bis aufs letzte Bit überein; ein Test vergleicht sie. Die Seite spricht mit Ada nur in ganzen Zahlen (Paket Host_API). Nach „Für Ton tippen“ hörst du zwei leise Sinustöne bei 110 Hz × a und 110 Hz × b, das Verhältnis wird zum Intervall; verstimmt schwebt es.</p>",
+    credit: "Schritt 3 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Lissajous_curve\">Lissajous curve</a>. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "3 · Curvas de Lissajous",
+    lead: "Un lápiz se mueve de izquierda a derecha y de arriba abajo a dos velocidades. Con una razón entera como 2:3 vuelve a su inicio y la curva se cierra; si la desafinas, nunca se cierra y llena poco a poco la caja.",
+    legendPen: "lápiz", legendBox: "caja", phase: "Fase", detune: "Desafinar", speed: "Velocidad",
+    play: "▶ Reproducir", pause: "⏸ Pausa",
+    closed: "De vuelta al inicio {n} veces: la curva se cierra", closedOne: "De vuelta al inicio una vez: la curva se cierra", closedZero: "Se cierra tras una vuelta",
+    open: "Abierta: nunca vuelve al inicio", openNote: "La razón {a} : {b} no es entera, así que el lápiz nunca vuelve; la curva llena poco a poco la caja.",
+    closedNote: "Razón entera {a} : {b}: tras una vuelta completa el lápiz está justo donde empezó.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>El lápiz está en <code>x = sen(a·t + δ)</code>, <code>y = sen(b·t)</code>. Si a y b son enteros, ambas partes se repiten tras t = 2π (incluso tras 2π / mcd(a, b)), así que la curva se cierra; una prueba comprueba que cada razón vuelve con error menor que 10⁻¹² tras cada vuelta. La fase δ transforma la figura: para 1:1, δ = 0 es una recta, 45° una elipse y 90° un círculo (también probado).</p><p>Desafinar suma hasta ±0,1 a a. Entonces a : b ya no es una razón de enteros, el lápiz nunca se repite y, con tiempo, pasa cerca de cada punto de la caja.</p><p>El seno es código Ada propio (sin biblioteca matemática), así que el navegador (WebAssembly) y el programa nativo coinciden hasta el último bit; una prueba los compara. La página habla con Ada solo con enteros (paquete Host_API). Tras «Toca para activar el sonido» oyes dos senos suaves a 110 Hz × a y 110 Hz × b, la razón se vuelve un intervalo musical; desafinada, bate.</p>",
+    credit: "Paso 3 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, <a href=\"https://en.wikipedia.org/wiki/Lissajous_curve\">Lissajous curve</a>. Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "3 · Courbes de Lissajous",
+    lead: "Un crayon va de gauche à droite et de haut en bas à deux vitesses. Avec un rapport entier comme 2:3 il revient à son départ et la courbe se ferme ; désaccordée, elle ne se ferme jamais et remplit peu à peu la boîte.",
+    legendPen: "crayon", legendBox: "boîte", phase: "Phase", detune: "Désaccord", speed: "Vitesse",
+    play: "▶ Lecture", pause: "⏸ Pause",
+    closed: "De retour au départ {n} fois : la courbe se ferme", closedOne: "De retour au départ une fois : la courbe se ferme", closedZero: "Se ferme après un tour",
+    open: "Ouverte : jamais de retour au départ", openNote: "Le rapport {a} : {b} n’est pas entier, le crayon ne revient jamais ; la courbe remplit peu à peu la boîte.",
+    closedNote: "Rapport entier {a} : {b} : après un tour complet, le crayon est exactement là où il a commencé.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Le crayon est en <code>x = sin(a·t + δ)</code>, <code>y = sin(b·t)</code>. Si a et b sont entiers, les deux parties se répètent après t = 2π (même après 2π / pgcd(a, b)) : la courbe se ferme ; un test vérifie que chaque rapport revient à 10⁻¹² près après chaque tour. La phase δ transforme la figure : pour 1:1, δ = 0 donne une droite, 45° une ellipse et 90° un cercle (testé aussi).</p><p>Le désaccord ajoute jusqu’à ±0,1 à a. Alors a : b n’est plus un rapport d’entiers, le crayon ne se répète jamais et, avec le temps, passe près de chaque point de la boîte.</p><p>Le sinus est notre propre code Ada (pas de bibliothèque mathématique), si bien que le navigateur (WebAssembly) et le programme natif concordent au dernier bit ; un test les compare. La page parle à Ada en entiers seulement (paquet Host_API). Après « Touchez pour le son », deux sinus doux à 110 Hz × a et 110 Hz × b font entendre le rapport comme un intervalle ; désaccordés, ils battent.</p>",
+    credit: "Étape 3 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, <a href=\"https://en.wikipedia.org/wiki/Lissajous_curve\">Lissajous curve</a>. Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.LI && LI.ready ? { ratio: LI.e.li_part(LI.e.li_ratio(), 0) + ":" + LI.e.li_part(LI.e.li_ratio(), 1), phase: LI.e.li_phase(),
+    detune_milli: LI.e.li_detune(), playing: LI.playing, speed: Number(speedIn.value), returns: LI.e.li_returns(LI.tq), tones: !!LI.tones, canvas: [LI.w, LI.h] } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const LI = { ready: false, e: null, w: 0, h: 0, tq: 0, playing: false, trace: [], tones: null, last: 0 };
+window.LI = LI;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const phaseIn = document.getElementById("phase"), detuneIn = document.getElementById("detune");
+const speedIn = document.getElementById("speed"), playBtn = document.getElementById("play");
+const MAX_TQ = 2000 * 1000000, CLOSED_KEEP = 1000000, OPEN_KEEP = 40 * 1000000, MAX_POINTS = 24000;
+let dirty = true;
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function num(n, d) { return Number(n).toLocaleString(lang, d === undefined ? {} : { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function aPrime() { const e = LI.e; return e.li_part(e.li_ratio(), 0) + e.li_detune() / 1000; }
+
+function resize() {
+  const w = Math.max(200, Math.floor(document.getElementById("stage").clientWidth));
+  const h = Math.floor(Math.min(w, Math.max(240, innerHeight * 0.5)));
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  cv.style.height = h + "px";
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  LI.w = w; LI.h = h;
+  if (LI.ready) { LI.e.li_set_size(w, h); restart(); }
+}
+function pen(tq) { return [LI.e.li_point(tq, 0) / 16, LI.e.li_point(tq, 1) / 16, tq]; }
+// The whole curve (shown when paused): one turn when it closes, many when open.
+function fullTrace() {
+  const turns = LI.e.li_detune() === 0 ? 1 : 12, n = turns * 1600, pts = [];
+  for (let i = 0; i <= n; i++) pts.push(pen(Math.round(LI.tq + i * turns * 1e6 / n) % MAX_TQ));
+  LI.trace = pts;
+}
+function restart() { LI.tq = 0; LI.trace = [pen(0)]; if (!LI.playing) fullTrace(); refreshText(); dirty = true; }
+function refreshText() {
+  const e = LI.e, r = e.li_ratio(), a = e.li_part(r, 0), b = e.li_part(r, 1), d = e.li_detune();
+  document.querySelectorAll("#ratios button").forEach((bt, i) => bt.setAttribute("aria-pressed", String(i === r)));
+  phaseIn.value = e.li_phase(); detuneIn.value = d;
+  document.getElementById("phaseval").textContent = e.li_phase() + "°";
+  document.getElementById("detuneval").textContent = (d > 0 ? "+" : d < 0 ? "−" : "±") + num(Math.abs(d) / 1000, 3);
+  const ap = num(aPrime(), d ? 3 : 0);
+  document.getElementById("ratiotag").textContent = ap + " : " + b;
+  playBtn.textContent = LI.playing ? t("pause") : t("play");
+  const n = e.li_returns(LI.tq), el = document.getElementById("loops");
+  el.classList.toggle("open", n < 0);
+  el.textContent = n < 0 ? t("open") : n === 0 ? t("closedZero") : n === 1 ? t("closedOne") : fmt(t("closed"), { n: num(n) });
+  document.getElementById("loopnote").textContent = fmt(t(n < 0 ? "openNote" : "closedNote"), { a: ap, b });
+}
+function buildRatios() {
+  const box = document.getElementById("ratios"), e = LI.e;
+  box.innerHTML = "";
+  for (let i = 0; i < e.li_ratios(); i++) {
+    const bt = document.createElement("button");
+    bt.textContent = e.li_part(i, 0) + ":" + e.li_part(i, 1);
+    bt.addEventListener("click", () => { e.li_set_ratio(i); event("ratio", { i }); restart(); updateTones(true); });
+    box.appendChild(bt);
+  }
+}
+PAGE.onLang = () => { if (LI.ready) refreshText(); };
+
+// Sound: two quiet sines (110 Hz x a', 110 Hz x b), only after "Tap for sound".
+const TONE_PEAK = 0.004;          // each; both together at most 0.008, as v0.2.1
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+function updateTones() {
+  if (LI.playing && soundReady()) {
+    const c = AUDIO.ctx, f = [LI.e.li_tone_mhz(0) / 1000, LI.e.li_tone_mhz(1) / 1000];
+    if (!LI.tones) {
+      playbackSession();
+      LI.tones = f.map((hz) => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sine"; o.frequency.value = hz;
+        g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(TONE_PEAK, c.currentTime + 0.8);
+        o.connect(g); g.connect(AUDIO.master); o.start();
+        return { o, g, peak: TONE_PEAK };
+      });
+      AUDIO.last = "tones"; AUDIO.count++;
+    }
+    LI.tones.forEach((tn, i) => tn.o.frequency.setTargetAtTime(f[i], c.currentTime, 0.6));   // smooth glide
+    LI.toneHz = f;
+  } else stopTones();
+}
+function stopTones() {
+  if (!LI.tones) return;
+  const t0 = AUDIO.ctx.currentTime;
+  LI.tones.forEach((tn) => {
+    tn.g.gain.cancelScheduledValues(t0); tn.g.gain.setValueAtTime(Math.max(0.0001, tn.g.gain.value), t0);
+    tn.g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4); tn.o.stop(t0 + 0.45);
+  });
+  LI.tones = null;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopTones(); });
+
+function setPlaying(p) {
+  LI.playing = p; event(p ? "play" : "pause");
+  LI.last = performance.now();
+  if (p) LI.trace = [pen(LI.tq)]; else { stopTones(); fullTrace(); }
+  refreshText(); dirty = true;
+}
+
+function draw(now) {
+  requestAnimationFrame(draw);
+  if (!LI.ready) return;
+  const e = LI.e;
+  if (LI.playing) {
+    const turnSeconds = 24 / Number(speedIn.value);
+    const dt = Math.max(0, Math.min(0.1, (now - LI.last) / 1000));
+    const step = Math.round(dt / turnSeconds * 1e6);
+    if (step > 0) {
+      const before = e.li_returns(LI.tq);
+      const sub = 3;                                   // sub-steps keep fast curves smooth
+      for (let i = 1; i <= sub; i++) {
+        let tq = LI.tq + Math.round(step * i / sub);
+        if (tq >= MAX_TQ) tq -= MAX_TQ;
+        LI.trace.push(pen(tq));
+      }
+      LI.tq = (LI.tq + step) % MAX_TQ;
+      const keep = e.li_detune() === 0 ? CLOSED_KEEP : OPEN_KEEP;
+      while (LI.trace.length > 2 && (LI.tq - LI.trace[0][2] > keep || LI.trace.length > MAX_POINTS)) LI.trace.shift();
+      if (e.li_returns(LI.tq) !== before) { refreshText(); event("returned", { n: e.li_returns(LI.tq) }); }
+      dirty = true;
+    }
+  }
+  LI.last = now;
+  if (!dirty) return;
+  dirty = false; countFrame();
+  const dpr = devicePixelRatio || 1, ls = isPhone() ? 1.5 : 1;
+  const lw = (css) => Math.max(css * ls, 2 / dpr);
+  ctx.clearRect(0, 0, LI.w, LI.h);
+  const B = e.li_box() / 16, cx = LI.w / 2, cy = LI.h / 2;
+  ctx.strokeStyle = "#3d4a63"; ctx.lineWidth = lw(1.2);
+  ctx.strokeRect(cx - B, cy - B, 2 * B, 2 * B);
+  ctx.beginPath(); ctx.moveTo(cx - B, cy); ctx.lineTo(cx + B, cy); ctx.moveTo(cx, cy - B); ctx.lineTo(cx, cy + B);
+  ctx.strokeStyle = "rgba(61,74,99,0.6)"; ctx.lineWidth = lw(0.8); ctx.stroke();
+  // the curve: thick and bright from the start (v0.2.1 style)
+  ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = lw(2.2); ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.beginPath();
+  LI.trace.forEach(([x, y], i) => { if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+  ctx.stroke();
+  // guides from the box edges to the pen, then the pen dot
+  const [px, py] = pen(LI.tq);
+  ctx.strokeStyle = "rgba(240,246,255,0.55)"; ctx.lineWidth = lw(1.2); ctx.setLineDash([4 * ls, 4 * ls]); ctx.beginPath();
+  ctx.moveTo(px, cy + B); ctx.lineTo(px, py); ctx.moveTo(cx - B, py); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = "#fffbe8"; ctx.strokeStyle = "#ffb36b"; ctx.lineWidth = lw(2);
+  ctx.beginPath(); ctx.arc(px, py, 5 * ls, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  LI.lines = { curve: lw(2.2), guide: lw(1.2), dot: 5 * ls };
+  updateTones();
+}
+
+phaseIn.addEventListener("input", () => { LI.e.li_set_phase(Number(phaseIn.value)); event("phase", { deg: Number(phaseIn.value) }); restart(); });
+detuneIn.addEventListener("input", () => { LI.e.li_set_detune(Number(detuneIn.value)); event("detune", { milli: Number(detuneIn.value) }); restart(); });
+playBtn.addEventListener("click", () => setPlaying(!LI.playing));
+speedIn.addEventListener("input", () => event("speed", { s: Number(speedIn.value) }));
+window.addEventListener("keydown", (ev) => {
+  if (!LI.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT" || ev.target.tagName === "BUTTON" && ev.key === " ") return;
+  const k = ev.key;
+  if (k === " ") { ev.preventDefault(); setPlaying(!LI.playing); }
+  else if (k >= "1" && k <= "6") { LI.e.li_set_ratio(Number(k) - 1); restart(); }
+});
+window.addEventListener("resize", resize);
+
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    LI.e = instance.exports;
+    LI.e.it_init();
+    LI.ready = true;
+    buildRatios();
+    LI.playing = !reducedMotion();     // reduced motion: start paused, whole curve shown
+    resize();
+    event("ready", { abi: LI.e.it_abi_version(), version: LI.e.it_version_major() + "." + LI.e.it_version_minor() + "." + LI.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "lissajous/index.html", 0);
+    document.getElementById("loopnote").textContent = t("loadError") + " " + err;
+  }
+  LI.last = performance.now();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

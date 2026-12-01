@@ -20,7 +20,7 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 | 3 Lissajous curves (ratios 1:1 … 5:4, phase, detune: closed or open; type exact values such as +0.015) | `docs/lissajous/` | v0.3.1 |
 | 4 The Collatz loop (any start up to 999,999,999,999,999: path, peak, record; coral and steps of 1 … N) | `docs/collatz/` | v0.4 |
 | 5 The Mandelbrot set (zoom and pan, Seahorse and Elephant Valley, a mini-brot; tap for the orbit and its tune; the Julia set of that point; with a mouse, hold the right button to drag) | `docs/mandelbrot/` | v0.5.1 |
-| 6 The Riemann sphere (the plane on a ball, ∞ at the north pole: turn it, tap a point and its line from the pole, send it to ∞; 1/z, z + a, a·z and typed Möbius maps animated step by step; loxodrome) | `docs/riemann/` | v0.6 |
+| 6 The Riemann sphere (the plane on a ball, ∞ at the north pole: turn it, tap a point and its line from the pole, send it to ∞; 1/z, z + a, a·z and typed Möbius maps animated step by step, looping forward and back; loxodrome) | `docs/riemann/` | v0.6.1 |
 | 7 Hopf fibration · 8 physics toys | one page each | planned |
 
 ## Commands

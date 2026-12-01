@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.6
+# ada-iterative-topology — design 0.6.1
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 (2026-11-29 … 12-01, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 and v0.6.1 (2026-11-29 … 12-01, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -86,7 +86,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 3. Lissajous curves — landed as v0.3, see section 10c.
 4. The Collatz loop — landed as v0.4, see section 10d.
 5. The Mandelbrot set — landed as v0.5 and v0.5.1, see section 10e.
-6. The Riemann sphere — landed as v0.6, see section 10f.
+6. The Riemann sphere — landed as v0.6 and v0.6.1, see section 10f.
 7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
 9. Freeze, then SPARK Stone → Silver, `proof/gnatprove.out`, Robert-run pending until his FSF 15.0 run. v1.0.
@@ -451,6 +451,17 @@ settings; four languages.
 plane stop at |x|, |y| ≤ 10 (beyond that the slider and box reach up to 10⁶ and ∞); the plane is
 drawn to ±2.5. The Mandelbrot-on-the-sphere idea of the first plan was not part of the agreed
 v0.6 plan.
+
+**v0.6.1** (Go "OK" 19:10, 2026-12-01). A Loop switch beside Play, on by default: every map and
+preset (the loxodrome too) runs forward, holds 0.6 s, runs back to the start, holds, and repeats
+until paused. Each direction takes 1.65 s per step, 1.1 times v0.6's 1.5 s. Moving the time slider
+or typing a time pauses the loop; Play goes on forward from there (and from the end it runs back).
+With Loop off a map plays once and stops at the end. Under reduced motion nothing loops: choosing
+a map jumps to its end, and Play jumps to the start and back to the end. Also fixed: dragging the
+time slider while a map played read the slider after the page had reset it. Web checks: Loop on by
+default, about 1.65 s each way and 0.6 s holds, the slider and box pause, Play resumes, Loop off
+stops at the end, the loxodrome preset loops, reduced motion jumps without looping. No Ada change
+beyond the version.
 
 ## 11. Planned package specs (items 7–8)
 

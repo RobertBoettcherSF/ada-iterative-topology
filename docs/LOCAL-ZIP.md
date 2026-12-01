@@ -2,11 +2,11 @@
 
 Build notes moved from the README.
 
-`make zip` writes `zips/ada-iterative-topology-v0.6.zip`, which unpacks to
-`ada-iterative-topology-v0.6/`. Then, one command per step:
+`make zip` writes `zips/ada-iterative-topology-v0.6.1.zip`, which unpacks to
+`ada-iterative-topology-v0.6.1/`. Then, one command per step:
 
 ```
-cd ada-iterative-topology-v0.6
+cd ada-iterative-topology-v0.6.1
 ```
 
 ```

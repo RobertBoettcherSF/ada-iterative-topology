@@ -148,7 +148,7 @@ begin
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
    Check (ABI_Version = 8 and then Version_Major = 0 and then Version_Minor = 6
-          and then Version_Patch = 0, "versions 0.6, ABI 8");
+          and then Version_Patch = 1, "versions 0.6.1, ABI 8");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410

@@ -791,6 +791,40 @@ def riemann(page, tag, phone, browser_name, w):
     box.fill("2"); box.press("Enter")
     check(ev(e + "rs_point(12)") == 2000 and "|z| = 2" in page.locator("#abs").inner_text(), tag + ": typing 2 moves the point to |z| = 2")
 
+    # v0.6.1: Loop (on by default): forward 1.65 s per step, hold 0.6 s, back, hold, again
+    check(page.locator("#loop").get_attribute("aria-pressed") == "true" and ev("RS.loop") is True, tag + ": Loop is on by default")
+    page.locator("[data-map='1']").click()
+    tm = ev("""() => new Promise((res) => { const e = RS.e, t0 = performance.now(), r = {};
+        (function f() { const T = e.rs_t(), n = Math.round(performance.now() - t0);
+          if (T === 10000 && r.end === undefined) r.end = n;
+          if (r.end !== undefined && T < 10000 && r.leaveEnd === undefined) r.leaveEnd = n;
+          if (r.leaveEnd !== undefined && T === 0 && r.start === undefined) r.start = n;
+          if (r.start !== undefined && T > 0) { r.again = n; r.anim = !!RS.anim; return res(r); }
+          if (n > 15000) return res(r);
+          requestAnimationFrame(f); })(); })""")
+    ok = all(k in tm for k in ("end", "leaveEnd", "start", "again"))
+    check(ok and 1450 <= tm["end"] <= 2400 and 1450 <= tm["start"] - tm["leaveEnd"] <= 2400,
+          tag + ": 1/z takes about 1.65 s each way (10 % slower than v0.6) " + json.dumps(tm))
+    check(ok and 450 <= tm["leaveEnd"] - tm["end"] <= 1100 and 450 <= tm["again"] - tm["start"] <= 1100 and tm["anim"],
+          tag + ": it holds about 0.6 s at each end and loops on " + json.dumps(tm))
+    page.wait_for_timeout(500)
+    ev("() => { const el = document.getElementById('tt'); el.value = 30; el.dispatchEvent(new Event('input', { bubbles: true })); }")
+    page.wait_for_timeout(300)
+    check(ev("RS.anim") is None and ev(e + "rs_t()") == 3000 and page.locator("#ttb").input_value() == "30",
+          tag + ": moving the time slider pauses the loop at 30 %")
+    page.locator("#play").click()
+    page.wait_for_timeout(250)
+    tnow = ev(e + "rs_t()")
+    check(ev("!!RS.anim") and 3000 < tnow < 10000, tag + f": Play goes on from there (t {tnow / 100} %)")
+    page.locator("#ttb").fill("80"); page.locator("#ttb").press("Enter")
+    check(ev("RS.anim") is None and ev(e + "rs_t()") == 8000, tag + ": typing a time pauses too")
+    page.locator("#loop").click()
+    check(page.locator("#loop").get_attribute("aria-pressed") == "false", tag + ": Loop switches off")
+    page.locator("#play").click()
+    check(played() and not ev("!!RS.anim"), tag + ": without Loop the map plays to the end and stops")
+    page.wait_for_timeout(800)
+    check(ev(e + "rs_t()") == 10000 and ev("RS.anim") is None, tag + ": ... and stays there")
+
     # maps: 1/z animates as a half turn of the sphere
     page.locator("[data-map='1']").click()
     check(ev("!!RS.anim") or ev(e + "rs_t()") > 0, tag + ": choosing 1/z starts the animation")
@@ -865,6 +899,13 @@ def riemann(page, tag, phone, browser_name, w):
     page.locator("[data-preset='3']").click()
     ok = played()
     check(ok and ev(e + "rs_shape()") == 4 and ev(e + "rs_map()") == 3, tag + ": loxodrome preset plays a z")
+    page.locator("#loop").click()
+    check(ev("RS.loop") is True, tag + ": Loop back on")
+    page.locator("[data-preset='3']").click()
+    went = wait("RS.e.rs_t() === 10000", 8000) and wait("RS.e.rs_t() < 10000", 4000) and wait("RS.e.rs_t() === 0", 8000)
+    check(went and ev("!!RS.anim"), tag + ": the loxodrome preset loops forward and back")
+    page.locator("#play").click()
+    check(ev("RS.anim") is None, tag + ": Pause stops the loop")
     page.locator("[data-shape='3']").click()
     check(ev(e + "rs_shape()") == 3 and ev("RS.layers['4']") > 0, tag + ": the picture shape is drawn on the sphere")
     page.locator("[data-map='0']").click()
@@ -1089,6 +1130,11 @@ def run(pw, browser_name, base):
     page.wait_for_function("window.RS && RS.ready", timeout=15000)
     page.locator("[data-map='1']").click()
     check(page.evaluate("!RS.anim && RS.e.rs_t() === 10000"), f"{browser_name}: riemann maps jump to the end under reduced motion")
+    page.locator("#play").click()
+    check(page.evaluate("!RS.anim && RS.e.rs_t() === 0"), f"{browser_name}: riemann Play jumps back to the start under reduced motion")
+    page.locator("#play").click()
+    page.wait_for_timeout(1500)
+    check(page.evaluate("!RS.anim && RS.e.rs_t() === 10000"), f"{browser_name}: riemann: no automatic loop under reduced motion")
     page.locator("#toinf").click()
     check(page.evaluate("!RS.slideAnim && RS.e.rs_point(12) === -1"), f"{browser_name}: riemann sends the point to ∞ at once under reduced motion")
     ctx.close()

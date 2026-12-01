@@ -3,6 +3,7 @@
 --    it pi          Archimedes' table, human readable
 --    it collatz [n] steps, peak and record holder for some starts (or for n)
 --    it mandelbrot  a text picture of the set and some known points
+--    it riemann     stereographic projection and Moebius maps, checked
 --    it raw         the same numbers and traced views through Host_API,
 --                   compared line by line with tests/wasm_raw.js
 with Ada.Command_Line;   use Ada.Command_Line;
@@ -12,6 +13,8 @@ with Iterative_Topology;
 with Mandelbrot;
 with Raw_Report;
 with Real_Math;
+with Riemann;
+with Ada.Long_Float_Text_IO;
 
 procedure It_Cli is
 
@@ -41,7 +44,7 @@ procedure It_Cli is
 
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | mandelbrot | raw");
+      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | mandelbrot | riemann | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
@@ -219,6 +222,92 @@ begin
                                elsif N > 0 then "-" else "none found (slow near the edge)"));
                end;
             end loop;
+         end;
+      end;
+   elsif Argument (1) = "riemann" then
+      declare
+         use Real_Math;
+         use Riemann;
+         function F (X : Real; Aft : Natural := 4) return String is
+            S : String (1 .. 30);
+         begin
+            Ada.Long_Float_Text_IO.Put (S, X, Aft => Aft, Exp => 0);
+            for I in S'Range loop
+               if S (I) /= ' ' then
+                  return S (I .. S'Last);
+               end if;
+            end loop;
+            return S;
+         end F;
+         function E (X : Real) return String is
+            S : String (1 .. 30);
+         begin
+            Ada.Long_Float_Text_IO.Put (S, X, Aft => 2, Exp => 3);
+            for I in S'Range loop
+               if S (I) /= ' ' then
+                  return S (I .. S'Last);
+               end if;
+            end loop;
+            return S;
+         end E;
+         function Pad (S : String; N : Positive) return String is
+           (S & [1 .. Integer'Max (1, N - S'Length) => ' ']);
+         type Row is record
+            Name : String (1 .. 8);
+            P    : Ext;
+         end record;
+         Rows : constant array (1 .. 8) of Row :=
+           [("0       ", Finite ((0.0, 0.0))), ("1       ", Finite ((1.0, 0.0))), ("i       ", Finite ((0.0, 1.0))),
+            ("2       ", Finite ((2.0, 0.0))), ("10      ", Finite ((10.0, 0.0))), ("100     ", Finite ((100.0, 0.0))),
+            ("10^6    ", Finite ((1.0E6, 0.0))), ("infinity", Infinity)];
+         Inv    : constant Mobius := ((0.0, 0.0), (1.0, 0.0), (1.0, 0.0), (0.0, 0.0));
+         Cayley : constant Mobius := ((1.0, 0.0), (0.0, -1.0), (1.0, 0.0), (0.0, 1.0));
+         Worst  : Real := 0.0;
+      begin
+         Put_Line ("Riemann sphere: z = x + iy -> (2x, 2y, |z|^2 - 1) / (1 + |z|^2); the north pole is infinity");
+         Put_Line ("z         on the sphere (X, Y, Z)              distance to the north pole");
+         for R of Rows loop
+            declare
+               S : constant Vec3 := To_Sphere (R.P);
+            begin
+               Put_Line (R.Name & "  " & Pad ("(" & F (S.X) & ", " & F (S.Y) & ", " & F (S.Z) & ")", 36)
+                         & E (Pole_Distance (R.P)));
+            end;
+         end loop;
+         for K in 1 .. 200 loop          --  1/z is the half turn (X, Y, Z) -> (X, -Y, -Z)
+            declare
+               Z : constant Ext := Finite ((0.37 * Real (K mod 17) - 3.0, 0.21 * Real (K mod 23) - 2.0));
+               A : constant Vec3 := To_Sphere (Z);
+               B : constant Vec3 := To_Sphere (Apply (Inv, Z));
+            begin
+               Worst := Real'Max (Worst, Real'Max (abs (B.X - A.X), Real'Max (abs (B.Y + A.Y), abs (B.Z + A.Z))));
+            end;
+         end loop;
+         Put_Line ("1/z swaps 0 and infinity: 1/0 = " & (if Apply (Inv, Finite ((0.0, 0.0))).Inf then "infinity" else "?")
+                   & ", 1/infinity = " & F (Apply (Inv, Infinity).Z.Re, 1)
+                   & "; it turns the sphere half round the real axis (largest miss " & E (Worst) & ")");
+         declare
+            C : constant Chain := Chain_Of (Cayley);
+            Names : constant array (Step_Kind) of String (1 .. 15) := ["shift          ", "turn and scale ", "flip 1/z       "];
+         begin
+            Put ("(z - i) / (z + i) is animated as" & C.Count'Image & " steps:");
+            for I in 1 .. C.Count loop
+               Put (" " & Names (C.Steps (I).Kind) (1 .. (if C.Steps (I).Kind = Turn_Scale then 14 elsif C.Steps (I).Kind = Flip then 8 else 5))
+                    & (if I < C.Count then "," else ""));
+            end loop;
+            New_Line;
+            Worst := 0.0;
+            for K in -20 .. 20 loop
+               declare
+                  P : constant Ext := Finite ((0.5 * Real (K), 0.0));
+                  A : constant Vec3 := To_Sphere (Run (C, 1.0, P));
+                  B : constant Vec3 := To_Sphere (Apply (Cayley, P));
+               begin
+                  Worst := Real'Max (Worst, Sqrt (Norm2 ((A.X - B.X, A.Y - B.Y, A.Z - B.Z))));
+               end;
+            end loop;
+            Put_Line ("the steps end on the map (largest miss on the sphere " & E (Worst) & "); it sends i -> 0, -i -> infinity, "
+                      & "infinity -> " & F (Apply (Cayley, Infinity).Z.Re, 1) & " and the real line onto the unit circle");
          end;
       end;
    elsif Argument (1) = "raw" then

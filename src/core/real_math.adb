@@ -102,4 +102,109 @@ package body Real_Math is
       return C;
    end Cos;
 
+   --  Ln 2 split (fdlibm): K * Ln2_Hi is exact for |K| < 2 ** 20.
+   Ln2_Hi : constant Real := 6.93147180369123816490E-01;
+   Ln2_Lo : constant Real := 1.90821492927058770002E-10;
+
+   function Exp (X : Exp_Arg) return Real is
+      use type Interfaces.Integer_64;
+      K    : constant Interfaces.Integer_64 := Floor (X / (Ln2_Hi + Ln2_Lo) + 0.5);
+      R    : constant Real := (X - Real (K) * Ln2_Hi) - Real (K) * Ln2_Lo;   --  |R| <= 0.35
+      Term : Real := 1.0;
+      Sum  : Real := 1.0;
+   begin
+      if X = 0.0 then
+         return 1.0;
+      end if;
+      for N in 1 .. 22 loop                 --  0.35 ** 23 / 23! is far below 2 ** -53
+         Term := Term * R / Real (N);
+         Sum := Sum + Term;
+      end loop;
+      --  times 2 ** K (exact steps; |K| <= 289)
+      for I in 1 .. abs K loop
+         Sum := (if K > 0 then Sum * 2.0 else Sum * 0.5);
+      end loop;
+      if X > 0.0 then
+         return Real'Max (1.0, Sum);
+      else
+         return Real'Max (Real'Min (1.0, Sum), Real'Model_Small);
+      end if;
+   end Exp;
+
+   function Ln (X : Ln_Arg) return Real is
+      Sqrt_2 : constant Real := 1.41421_35623_73095_04880;
+      M      : Real := X;
+      E      : Integer := 0;
+      S, S2  : Real;
+      Term   : Real;
+      Sum    : Real := 0.0;
+      R      : Real;
+   begin
+      if X = 1.0 then
+         return 0.0;
+      end if;
+      --  X = M * 2 ** E with M in [sqrt 2 / 2, sqrt 2): halving and doubling are exact.
+      for I in 1 .. 700 loop
+         exit when M < Sqrt_2;
+         M := M * 0.5;
+         E := E + 1;
+      end loop;
+      for I in 1 .. 700 loop
+         exit when M >= Sqrt_2 * 0.5;
+         M := M * 2.0;
+         E := E - 1;
+      end loop;
+      --  ln M = 2 atanh S, S = (M - 1) / (M + 1), |S| <= 0.172
+      S := (M - 1.0) / (M + 1.0);
+      S2 := S * S;
+      Term := S;
+      for K in 0 .. 14 loop
+         Sum := Sum + Term / Real (2 * K + 1);
+         Term := Term * S2;
+      end loop;
+      R := (Real (E) * Ln2_Hi + 2.0 * Sum) + Real (E) * Ln2_Lo;
+      return (if X > 1.0 then Real'Max (0.0, R) else Real'Min (0.0, R));
+   end Ln;
+
+   --  Arctangent on [-1, 1].
+   function Arctan_Unit (A0 : Unit_Range) return Real is
+      Sqrt_3 : constant Real := 1.73205_08075_68877_29353;
+      Tan_15 : constant Real := 0.26794_91924_31122_70647;      --  tan (pi / 12)
+      A      : Real := abs A0;
+      Offset : Real := 0.0;
+      A2     : Real;
+      Term   : Real;
+      Sum    : Real := 0.0;
+   begin
+      if A > Tan_15 then                     --  atan A = pi / 6 + atan ((A sqrt 3 - 1) / (sqrt 3 + A))
+         A := (A * Sqrt_3 - 1.0) / (Sqrt_3 + A);
+         Offset := Pi / 6.0;
+      end if;
+      A2 := A * A;                           --  |A| <= tan (pi / 12) here
+      Term := A;
+      for K in 0 .. 24 loop
+         Sum := Sum + (if K mod 2 = 0 then Term else -Term) / Real (2 * K + 1);
+         Term := Term * A2;
+      end loop;
+      return (if A0 < 0.0 then -(Offset + Sum) else Offset + Sum);
+   end Arctan_Unit;
+
+   function Arctan2 (Y, X : Real) return Real is
+      R : Real;
+   begin
+      if Y = 0.0 then
+         return (if X >= 0.0 then 0.0 else Pi);
+      elsif X = 0.0 then
+         return (if Y > 0.0 then Half_Pi else -Half_Pi);
+      elsif abs X >= abs Y then
+         R := Arctan_Unit (Y / X);
+         if X < 0.0 then
+            R := (if Y > 0.0 then R + Pi else R - Pi);
+         end if;
+      else
+         R := (if Y > 0.0 then Half_Pi else -Half_Pi) - Arctan_Unit (X / Y);
+      end if;
+      return Real'Max (-Pi, Real'Min (Pi, R));
+   end Arctan2;
+
 end Real_Math;

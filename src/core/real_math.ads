@@ -45,4 +45,27 @@ package Real_Math with Pure is
    function Sin (X : Angle_Arg) return Unit_Range;
    function Cos (X : Angle_Arg) return Unit_Range;
 
+   --  v0.6: exponential, natural logarithm and arctangent, our own too,
+   --  again from + - * / only (series after exact reductions), for the
+   --  smooth Moebius animations and the loxodrome of item 6.
+   Pi      : constant Real := 3.14159_26535_89793_23846_26433;
+   Half_Pi : constant Real := Pi / 2.0;
+
+   subtype Exp_Arg is Real range -200.0 .. 200.0;
+   function Exp (X : Exp_Arg) return Real
+     with Post => Exp'Result > 0.0
+                  and then (if X = 0.0 then Exp'Result = 1.0)
+                  and then (if X > 0.0 then Exp'Result >= 1.0 else Exp'Result <= 1.0);
+
+   subtype Ln_Arg is Real range 1.0E-200 .. 1.0E200;
+   function Ln (X : Ln_Arg) return Real
+     with Post => abs Ln'Result <= 461.0
+                  and then (if X = 1.0 then Ln'Result = 0.0)
+                  and then (if X > 1.0 then Ln'Result >= 0.0 else Ln'Result <= 0.0);
+
+   --  The angle of (X, Y) in -pi .. pi; 0 for (0, 0).
+   function Arctan2 (Y, X : Real) return Real
+     with Post => abs Arctan2'Result <= Pi + 1.0E-15
+                  and then (if Y = 0.0 and then X >= 0.0 then Arctan2'Result = 0.0);
+
 end Real_Math;

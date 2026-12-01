@@ -17,6 +17,8 @@ slider change the level, the whole circle stays centred under drag and pinch,
 (stride 1); F9 and the Debug button download a light report (D-009) with
 stamp, settings, fps and errors; the wasm also loads when served as
 application/wasm and as application/octet-stream; reduced motion loads.
+Later items add their own sections (epicycles … riemann), each reached from
+its hub link, with gestures, sound, number boxes, report and screenshots.
 """
 import functools
 import http.server
@@ -665,6 +667,218 @@ def mandelbrot(page, tag, phone, browser_name, w):
           tag + ": report settings " + json.dumps(st))
 
 
+def riemann(page, tag, phone, browser_name, w):
+    """Item 6 (v0.6): reached from the hub's sixth Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(5).click()
+    page.wait_for_function("window.RS && RS.ready && RS.draws > 0", timeout=15000)
+    tag = tag + " rs"
+    e = "RS.e."
+
+    def ev(js):
+        return page.evaluate(js)
+
+    def wait(what, ms=15000):
+        try:
+            page.wait_for_function(what, timeout=ms)
+            return True
+        except Exception:
+            return False
+
+    def played():
+        return wait("!RS.anim && RS.e.rs_t() === 10000")
+
+    check(page.url.endswith("/docs/riemann/"), tag + ": hub links to riemann/")
+    sz = ev("() => { const r = cv.getBoundingClientRect(); return [r.width * RS.rs, cv.width, r.height * RS.rs, cv.height]; }")
+    check(abs(sz[0] - sz[1]) < 1.5 and abs(sz[2] - sz[3]) < 1.5, tag + ": picture not stretched " + json.dumps(sz))
+    common(page, tag)
+    check(ev("document.querySelector('header.bar').getBoundingClientRect().height") >= 44, tag + ": the page header is not squashed by page styles")
+    lay = ev("RS.layers")
+    check(ev("RS.verts") > 1500 and all(lay.get(str(k), 0) > 0 for k in (0, 1, 2, 3, 4)),
+          tag + ": sphere, equator, plane grid and the grid shape on plane and sphere drawn " + json.dumps(lay))
+    check(ev(e + "rs_shape()") == 0 and ev(e + "rs_map()") == 0 and ev(e + "rs_point(0)") == 0 and "Tap the plane" in page.locator("#detail").inner_text(),
+          tag + ": home: grid, no map, no point, a hint")
+    check(ev("RS.voice") is None and ev("RS.notes") == 0, tag + ": no sound on load")
+
+    # drag turns the sphere (no pick), pinch zooms, the wheel zooms
+    y0, p0 = ev(e + "rs_view(0)"), ev(e + "rs_view(1)")
+    touch(page, "pointerdown", [[1, 100, 100]])
+    for k in range(1, 7):
+        touch(page, "pointermove", [[1, 100 + 10 * k, 100 + 5 * k]])
+    touch(page, "pointerup", [[1, 160, 130]])
+    check(ev(e + "rs_view(0)") != y0 and ev(e + "rs_view(1)") != p0 and ev(e + "rs_point(0)") == 0,
+          tag + f": drag turns the sphere (yaw {y0} -> {ev(e + 'rs_view(0)')}, pitch {p0} -> {ev(e + 'rs_view(1)')}), no pick")
+    page.locator("#home").click()
+    check(ev(e + "rs_view(0)") == y0 and ev(e + "rs_view(2)") == 16, tag + ": Home resets the view")
+    touch(page, "pointerdown", [[1, 150, 150], [2, 190, 150]])
+    for k in range(1, 6):
+        touch(page, "pointermove", [[1, 150 - 4 * k, 150], [2, 190 + 4 * k, 150]])
+    touch(page, "pointerup", [[1, 130, 150], [2, 210, 150]])
+    zp = ev(e + "rs_view(2)")
+    check(30 <= zp <= 34 and ev(e + "rs_point(0)") == 0, tag + f": pinch to twice the width zooms in one octave (zoom {zp}/16)")
+    page.locator("#home").click()
+    if not phone:
+        bb = page.locator("#cv").bounding_box()
+        page.mouse.move(bb["x"] + 150, bb["y"] + 150)
+        page.mouse.wheel(0, -120)
+        page.wait_for_timeout(100)
+        check(ev(e + "rs_view(2)") == 26, tag + ": the wheel zooms in")
+        page.locator("#home").click()
+        ev("RS.menus = 0")
+        ev("""() => { let shown = 0; const f = (ev) => { if (!ev.defaultPrevented) shown++; };
+            window.addEventListener('contextmenu', f); window._menuProbe = () => shown; }""")
+        for button in ("right", "middle"):
+            px0, yaw0 = ev(e + "rs_view(3)"), ev(e + "rs_view(0)")
+            page.mouse.move(bb["x"] + 200, bb["y"] + 150)
+            page.mouse.down(button=button)
+            for k in range(1, 7):
+                page.mouse.move(bb["x"] + 200 + 10 * k, bb["y"] + 150, steps=1)
+            page.mouse.up(button=button)
+            page.wait_for_timeout(50)
+            check(ev(e + "rs_view(3)") > px0 + 16 * 40 and ev(e + "rs_view(0)") == yaw0 and ev(e + "rs_point(0)") == 0,
+                  tag + f": holding the {button} button moves the view, does not turn or pick")
+        page.mouse.click(bb["x"] + 200, bb["y"] + 150, button="right")
+        page.wait_for_timeout(50)
+        check(ev("RS.menus") >= 1 and ev("window._menuProbe()") == 0 and ev(e + "rs_point(0)") == 0,
+              tag + ": no context menu on the sphere, a right click picks nothing")
+        check(ev("""() => { const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            document.querySelector('.readout').dispatchEvent(ev); return ev.defaultPrevented; }""") is False,
+              tag + ": the context menu still works off the picture")
+        page.locator("#home").click()
+
+    # a tap picks a point on the plane; its line from the north pole shows
+    xy = ev("""() => { const e = RS.e; e.rs_pick_abs(1500); const p = [e.rs_marker(2, 0) / 16 / RS.rs, e.rs_marker(2, 1) / 16 / RS.rs];
+        e.rs_pick_clear(); changed(); return p; }""")
+    touch(page, "pointerdown", [[1, xy[0], xy[1]]])
+    touch(page, "pointerup", [[1, xy[0], xy[1]]])
+    page.wait_for_timeout(80)
+    b = ev(e + "rs_point(12)")
+    check(ev(e + "rs_point(0)") == 1 and abs(b - 1500) < 120 and ev("RS.layers['6']") > 0 and "|z| = 1.5" in page.locator("#abs").inner_text(),
+          tag + f": a tap picks z on the plane (|z| {b / 1000}), the line from N is drawn: " + page.locator("#abs").inner_text())
+    check(abs(ev(e + "rs_point(4)") - round(10000 * (1.5 ** 2 - 1) / (1.5 ** 2 + 1))) <= 600, tag + ": its height on the sphere is (|z|² − 1)/(|z|² + 1)")
+    # sound after Tap for sound: a quiet sine
+    check(ev("RS.voice") is None and ev("RS.notes") == 0, tag + ": no sound before Tap for sound")
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    wait("AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === 'running'", 6000)
+    touch(page, "pointerdown", [[1, xy[0], xy[1]]])
+    touch(page, "pointerup", [[1, xy[0], xy[1]]])
+    page.wait_for_timeout(80)
+    check(ev("RS.notes") >= 1 and ev("!!RS.voice && RS.voice.o.type === 'sine' && RS.voice.peak <= 0.008 && RS.lastHz >= 196 && RS.lastHz <= 785"),
+          tag + ": a picked point sounds as one quiet sine (peak <= 0.008) " + json.dumps(ev("[RS.notes, RS.lastHz]")))
+
+    # send it to infinity: the readout grows, then shows ∞ at the north pole
+    page.locator("#toinf").click()
+    hs = []
+    for _ in range(6):
+        page.wait_for_timeout(260)
+        hs.append(ev(e + "rs_point(4)"))
+    ok = wait(e + "rs_point(1) === 1", 8000)
+    check(ok and hs == sorted(hs) and hs[-1] > hs[0] and "∞" in page.locator("#abs").inner_text()
+          and "inf" in page.locator("#abs").get_attribute("class") and ev(e + "rs_point(4)") == 10000 and ev(e + "rs_point(5)") == 0,
+          tag + f": Send to ∞ climbs the sphere (heights {hs}) and ends at the north pole: " + page.locator("#abs").inner_text())
+    check(page.locator("#absbox").input_value() == "∞" and page.locator("#slide").input_value() == "10000", tag + ": the |z| box and slider show ∞")
+
+    # number boxes accept sensible values only
+    box = page.locator("#absbox")
+    box.fill("abc"); box.press("Enter")
+    check(ev(e + "rs_point(1)") == 1, tag + ": a word in the |z| box changes nothing")
+    box.fill("2e7"); box.press("Enter")
+    check(ev(e + "rs_point(12)") == 1000000000, tag + ": |z| is capped at a million")
+    box.fill("2"); box.press("Enter")
+    check(ev(e + "rs_point(12)") == 2000 and "|z| = 2" in page.locator("#abs").inner_text(), tag + ": typing 2 moves the point to |z| = 2")
+
+    # maps: 1/z animates as a half turn of the sphere
+    page.locator("[data-map='1']").click()
+    check(ev("!!RS.anim") or ev(e + "rs_t()") > 0, tag + ": choosing 1/z starts the animation")
+    ok = played()
+    check(ok and ev(e + "rs_point(2)") == 500 and ev(e + "rs_point(3)") == -1, tag + ": 1/z sends |z| = 2 to 0.5")
+    tb = page.locator("#ttb")
+    tb.fill("50"); tb.press("Enter")
+    m = ev(e + "rs_point(2)")
+    check(ev(e + "rs_t()") == 5000 and 110 < m < 195 and ev(e + "rs_point(3)") == 0 and "flip" in page.locator("#step").inner_text(),
+          tag + f": half way through the flip the point is between (|z| {m / 100}): " + page.locator("#step").inner_text())
+    if not phone:
+        page.screenshot(path=os.path.join(SHOTS, f"rs-flip-{browser_name}-{w}.png"), full_page=False)
+    tb.fill("150"); tb.press("Enter")
+    check(ev(e + "rs_t()") == 10000 and tb.input_value() == "100", tag + ": the time box is clamped to 100 %")
+    # z + a and a z with their sliders and boxes
+    page.locator("[data-map='2']").click()
+    played()
+    check(page.locator("#pshift").is_visible() and not page.locator("#pturn").is_visible(), tag + ": z + a shows its two sliders")
+    page.locator("#sreb").fill("7.77"); page.locator("#sreb").press("Enter")
+    page.locator("#simb").fill("0,04"); page.locator("#simb").press("Enter")
+    check(ev(e + "rs_param(0)") == 300 and ev(e + "rs_param(1)") == 0 and page.locator("#sre").input_value() == "30",
+          tag + ": shift boxes clamp to ±3 and round to 0.1")
+    def shown_abs():
+        m, x = ev("[RS.e.rs_point(2), RS.e.rs_point(3)]")
+        return m / 100 * 10 ** x
+
+    zb = complex(ev(e + "rs_point(13)") / 1000, ev(e + "rs_point(14)") / 1000)
+    check(abs(shown_abs() - abs(zb + 3)) < 0.02, tag + f": z + 3 for z = {zb:.3f} has |z + 3| = {abs(zb + 3):.3f} ({shown_abs()})")
+    page.locator("[data-map='3']").click()
+    played()
+    page.locator("#tmodb").fill("9"); page.locator("#tmodb").press("Enter")
+    page.locator("#targb").fill("47"); page.locator("#targb").press("Enter")
+    check(ev(e + "rs_param(2)") == 400 and ev(e + "rs_param(3)") == 45, tag + ": |a| box clamps to 4, angle rounds to 5°")
+    page.locator("#tmodb").fill("0.33"); page.locator("#tmodb").press("Enter")
+    check(ev(e + "rs_param(2)") == 35 and ev(e + "rs_point(2)") == 700 and ev(e + "rs_point(3)") == -1, tag + ": |a| 0.35 scales |z| = 2 to 0.7")
+    # Moebius: the default (z - i)/(z + i) sends the real line to the unit circle
+    page.locator("[data-map='4']").click()
+    ok = played()
+    want = abs((zb - 1j) / (zb + 1j))
+    check(ok and ev(e + "rs_steps()") == 4 and abs(shown_abs() - want) < 0.01,
+          tag + f": the Möbius map (z − i)/(z + i) runs 4 steps: |w| = {want:.3f} ({shown_abs()})")
+    for i, v in enumerate(("1", "2", "2", "4")):
+        page.locator("#m" + "abcd"[i]).fill(v)
+    page.locator("#mapply").click()
+    check("= 0" in page.locator("#merr").inner_text() and ev(e + "rs_param(4)") == 100 and ev(e + "rs_param(7)") == -100,
+          tag + ": a d − b c = 0 is refused, the map kept: " + page.locator("#merr").inner_text())
+    page.locator("#ma").fill("two")
+    page.locator("#mapply").click()
+    check("Type numbers" in page.locator("#merr").inner_text() and "bad" in page.locator("#ma").get_attribute("class"), tag + ": a word is refused")
+    for i, v in enumerate(("0", "1", "1", "0")):
+        page.locator("#m" + "abcd"[i]).fill(v)
+    page.locator("#md").press("Enter")
+    ok = played()
+    check(ok and page.locator("#merr").inner_text() == "" and ev(e + "rs_point(2)") == 500, tag + ": typed 1/z as a Möbius map works")
+    page.locator("#ma").fill("1.234+0.5i"); page.locator("#mb").fill("-i"); page.locator("#mc").fill("0"); page.locator("#md").fill("2")
+    page.locator("#mapply").click()
+    played()
+    check(ev("[RS.e.rs_param(4), RS.e.rs_param(5), RS.e.rs_param(6), RS.e.rs_param(7)]") == [123, 50, 0, -100]
+          and page.locator("#ma").input_value() == "1.23 + 0.5i", tag + ": Möbius parts round to two decimals: " + page.locator("#ma").input_value())
+
+    # presets
+    page.locator("[data-preset='0']").click()
+    check(ev(e + "rs_shape()") == 1 and ev(e + "rs_highlight()") == 1 and abs(ev(e + "rs_point(4)")) <= 1 and ev(e + "rs_point(2)") == 100,
+          tag + ": unit circle preset: the point on the unit circle sits on the equator")
+    page.locator("[data-preset='1']").click()
+    check(ev(e + "rs_shape()") == 2 and ev(e + "rs_highlight()") == 3 and ev(e + "rs_map()") == 0, tag + ": line preset highlights a line")
+    page.evaluate("window.scrollTo(0, 0)")
+    page.screenshot(path=os.path.join(SHOTS, f"rs-{browser_name}-{w}.png"), full_page=False)
+    page.locator("[data-preset='2']").click()
+    ok = played()
+    check(ok and ev(e + "rs_map()") == 1 and ev(e + "rs_point(1)") == 1, tag + ": swap preset: 1/z takes 0 to ∞")
+    page.locator("[data-preset='3']").click()
+    ok = played()
+    check(ok and ev(e + "rs_shape()") == 4 and ev(e + "rs_map()") == 3, tag + ": loxodrome preset plays a z")
+    page.locator("[data-shape='3']").click()
+    check(ev(e + "rs_shape()") == 3 and ev("RS.layers['4']") > 0, tag + ": the picture shape is drawn on the sphere")
+    page.locator("[data-map='0']").click()
+    ln = ev("RS.lines")
+    check(ln["shape"] >= (3.89 if phone else 2.59) and ln["pole"] >= (3.89 if phone else 2.59), tag + ": thick bright lines " + json.dumps(ln))
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("shape") == 3 and st.get("map") == 0 and st.get("picked") is True and len(st.get("view", [])) == 8,
+          tag + ": report settings " + json.dumps(st)[:200])
+    page.locator(".flag[data-lang=fr]").click()
+    check(page.locator("#toinf").inner_text() == "Envoyer à ∞" and "sphère" in page.locator("header h1").inner_text(), tag + ": French labels")
+    page.locator(".flag[data-lang=en-GB]").click()
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -714,11 +928,12 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        check(page.locator("a.go").count() == 5 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
+        check(page.locator("a.go").count() == 6 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
               and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/"
               and page.locator("a.go").nth(3).get_attribute("href") == "collatz/"
-              and page.locator("a.go").nth(4).get_attribute("href") == "mandelbrot/",
-              tag + " hub: steps 1-5 are open (pi/, epicycles/, lissajous/, collatz/, mandelbrot/)")
+              and page.locator("a.go").nth(4).get_attribute("href") == "mandelbrot/"
+              and page.locator("a.go").nth(5).get_attribute("href") == "riemann/",
+              tag + " hub: steps 1-6 are open (pi/, epicycles/, lissajous/, collatz/, mandelbrot/, riemann/)")
         page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
@@ -825,6 +1040,7 @@ def run(pw, browser_name, base):
         lissajous(page, tag, phone, browser_name, w)
         collatz(page, tag, phone, browser_name, w)
         mandelbrot(page, tag, phone, browser_name, w)
+        riemann(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -847,6 +1063,9 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/mandelbrot/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.MB && MB.ready", timeout=15000)
         check(page.evaluate("MB.e.md_iterations()") == 200, f"{browser_name}: mandelbrot with wasm served as {label}")
+        page.goto(base + f"/docs/riemann/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.RS && RS.ready", timeout=15000)
+        check(page.evaluate("RS.e.rs_shapes()") == 4 and page.evaluate("RS.verts") > 1500, f"{browser_name}: riemann with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
@@ -866,6 +1085,12 @@ def run(pw, browser_name, base):
     page.wait_for_function("window.MB && MB.ready && MB.done", timeout=30000)
     page.evaluate("pick(MB.e.md_width() / 2, MB.e.md_height() / 2)")
     check(page.evaluate("MB.shownPts === MB.e.md_orbit_len()"), f"{browser_name}: mandelbrot shows the whole orbit at once under reduced motion")
+    page.goto(base + "/docs/riemann/index.html")
+    page.wait_for_function("window.RS && RS.ready", timeout=15000)
+    page.locator("[data-map='1']").click()
+    check(page.evaluate("!RS.anim && RS.e.rs_t() === 10000"), f"{browser_name}: riemann maps jump to the end under reduced motion")
+    page.locator("#toinf").click()
+    check(page.evaluate("!RS.slideAnim && RS.e.rs_point(12) === -1"), f"{browser_name}: riemann sends the point to ∞ at once under reduced motion")
     ctx.close()
     browser.close()
 

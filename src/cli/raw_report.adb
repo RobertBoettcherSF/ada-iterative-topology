@@ -1,5 +1,6 @@
 with Ada.Text_IO; use Ada.Text_IO;
 with Host_API;    use Host_API;
+with Host_API.Sphere; use Host_API.Sphere;
 
 package body Raw_Report is
 
@@ -259,6 +260,70 @@ package body Raw_Report is
       end;
       MD_Home;
       MD_Set_Size (390, 390);
+      --  Riemann sphere (v0.6): frames for every shape, map and three times; presets; picks.
+      RS_Set_Size (360, 300);
+      Ignore := RS_Set_Mobius (150, -50, 20, 100, -30, 40, 100, 0);
+      for Line_No in 0 .. 63 loop
+         declare
+            Shape : constant Integer := Line_No / 15;
+            Map   : constant Integer := Line_No / 3 mod 5;
+            T     : constant Integer := (case Line_No mod 3 is when 0 => 0, when 1 => 4_321, when others => 10_000);
+            Sum   : Long_Long_Integer := 0;
+            N     : Integer;
+            Point : Long_Long_Integer := 0;
+         begin
+            if Line_No < 60 then
+               Ignore := RS_Set_Shape (Shape);
+               RS_Set_Map (Map);
+               RS_Set_T (T);
+               Ignore := RS_Pick_Abs (1_234 + 977 * Line_No);
+            else
+               Ignore := RS_Preset (Line_No - 60);
+               RS_Set_T (6_789);
+               RS_Rotate (1_234 * (Line_No - 59), -567);
+               RS_Zoom_At (16 * 100, 16 * 80, 5 * (Line_No - 58));
+            end if;
+            N := RS_Frame;
+            for I in 0 .. N - 1 loop
+               Sum := Sum + Long_Long_Integer (RS_Vertex (I, 0)) * Long_Long_Integer (I mod 977 + 1)
+                          + Long_Long_Integer (RS_Vertex (I, 1)) * Long_Long_Integer (I mod 991 + 2)
+                          + Long_Long_Integer (RS_Vertex (I, 2));
+            end loop;
+            for F in 0 .. 14 loop
+               Point := Point * 7 mod 1_000_000_007 + Long_Long_Integer (RS_Point (F));
+            end loop;
+            for W in 0 .. 3 loop
+               for F in 0 .. 3 loop
+                  Point := Point * 7 mod 1_000_000_007 + Long_Long_Integer (RS_Marker (W, F));
+               end loop;
+            end loop;
+            Put_Line ("rs " & Img (Line_No) & " shape " & Img (RS_Shape) & " map " & Img (RS_Map) & " steps " & Img (RS_Steps)
+                      & " t " & Img (RS_T) & " verts " & Img (N) & " sum " & LImg (Sum)
+                      & " point " & Img (RS_Point (1)) & " " & Img (RS_Point (2)) & "e" & Img (RS_Point (3))
+                      & " h " & Img (RS_Point (4)) & " pole " & Img (RS_Point (5)) & " note " & Img (RS_Point (10))
+                      & " check " & LImg (Point));
+         end;
+      end loop;
+      RS_Home;
+      RS_Rotate (-4_321, 1_111);
+      RS_Set_Map (4);
+      RS_Set_T (5_555);
+      declare
+         Kinds : Long_Long_Integer := 0;
+      begin
+         for Y in 0 .. 14 loop
+            for X in 0 .. 17 loop
+               Kinds := Kinds * 3 mod 1_000_000_007 + Long_Long_Integer (RS_Pick (16 * 20 * X + 7, 16 * 20 * Y + 3));
+               Kinds := Kinds * 11 mod 1_000_000_007 + Long_Long_Integer (RS_Point (13)) + 3 * Long_Long_Integer (RS_Point (14))
+                        + 5 * Long_Long_Integer (RS_Point (11));
+            end loop;
+         end loop;
+         Put_Line ("rs picks " & LImg (Kinds) & " view " & Img (RS_View (0)) & " " & Img (RS_View (1)) & " " & Img (RS_View (7)));
+      end;
+      RS_Set_Map (0);
+      Ignore := RS_Set_Shape (0);
+      RS_Pick_Clear;
+      RS_Home;
    end Print;
 
 end Raw_Report;

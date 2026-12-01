@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="The Riemann sphere: the complex plane wrapped onto a ball with infinity at the north pole, stereographic projection and Möbius maps you can animate. Plain Ada in WebAssembly, step 6 of The Point at Infinity.">
+<title>6 · The Riemann sphere — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.presets { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 4px 0 10px; }
+@media (max-width: 599px) { .presets { grid-template-columns: repeat(2, 1fr); } .presets #home { grid-column: span 2; } }
+.presets button { padding: 0 6px; line-height: 1.15; }
+.stage { position: relative; background: #05070d; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+.stage canvas { display: block; width: 100%; touch-action: none; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+.tag { position: absolute; top: 6px; left: 8px; right: 8px; font-size: .8rem; color: #c9d4ee; pointer-events: none; text-shadow: 0 0 3px #000; }
+.panel { background: var(--panel); border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
+.panel h2 { font-size: .95rem; margin: 4px 0 6px; color: var(--dim); font-weight: 600; }
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+@media (max-width: 599px) { .seg { grid-template-columns: repeat(3, 1fr); } }
+.seg button { padding: 0 4px; }
+.seg button[aria-pressed="true"], #play.on { border-color: var(--accent); background: #1f4a6e; }
+.ctl { display: grid; grid-template-columns: minmax(64px, auto) 1fr 92px; gap: 8px; align-items: center; margin: 6px 0; }
+.ctl label { font-size: .92rem; }
+.ctl input[type=range] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+input.box { width: 100%; min-height: 44px; border-radius: 8px; border: 1px solid #3a4766; background: #0f1420; color: var(--ink); font: inherit; padding: 0 8px; text-align: right; }
+input.box.bad { border-color: #ff7a7a; }
+.mob { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+@media (max-width: 599px) { .mob { grid-template-columns: repeat(2, 1fr); } }
+.mob label { display: grid; gap: 2px; font-size: .85rem; color: var(--dim); }
+.mob input.box { text-align: left; }
+.prow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.prow .grow { flex: 1 1 160px; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.readout p { margin: 4px 0; }
+.big { font-size: 1.6rem; font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+.big.inf { color: #ffd166; }
+.meter { height: 10px; border-radius: 5px; background: #0f1420; border: 1px solid #2a3550; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6be3c9, #ffd166); }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+.err { color: #ff9e9e; font-size: .88rem; margin: 4px 0 0; min-height: 1.2em; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="presets" id="presets">
+    <button id="home" type="button" data-t="home0"></button>
+    <button type="button" data-preset="0" data-t="p0"></button>
+    <button type="button" data-preset="1" data-t="p1"></button>
+    <button type="button" data-preset="2" data-t="p2"></button>
+    <button type="button" data-preset="3" data-t="p3"></button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Riemann sphere"></canvas>
+    <div class="tag" id="tag"></div>
+  </div>
+  <div class="readout" aria-live="polite">
+    <p class="big" id="abs"></p>
+    <div class="meter" aria-hidden="true"><i id="barfill"></i></div>
+    <p class="mono" id="detail"></p>
+    <div class="ctl"><label for="slide" data-t="pointLabel"></label><input type="range" id="slide" min="0" max="10000" step="10"><input class="box" id="absbox" type="text" inputmode="decimal" autocomplete="off" aria-label="|z|"></div>
+    <div class="prow"><button id="toinf" type="button" data-t="toInf"></button><button id="clear" type="button" data-t="clear"></button></div>
+  </div>
+  <div class="panel">
+    <h2 data-t="shapeHead"></h2>
+    <div class="seg" id="shapes">
+      <button type="button" data-shape="0" data-t="s0"></button><button type="button" data-shape="1" data-t="s1"></button>
+      <button type="button" data-shape="2" data-t="s2"></button><button type="button" data-shape="3" data-t="s3"></button>
+      <button type="button" data-shape="4" data-t="s4"></button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2 data-t="mapHead"></h2>
+    <div class="seg" id="maps">
+      <button type="button" data-map="0" data-t="m0"></button><button type="button" data-map="1">1/z</button>
+      <button type="button" data-map="2">z + a</button><button type="button" data-map="3">a · z</button>
+      <button type="button" data-map="4" data-t="m4"></button>
+    </div>
+    <div id="pshift" hidden>
+      <div class="ctl"><label for="sre">Re a</label><input type="range" id="sre" min="-30" max="30" step="1"><input class="box" id="sreb" type="text" inputmode="decimal" autocomplete="off" aria-label="Re a"></div>
+      <div class="ctl"><label for="sim">Im a</label><input type="range" id="sim" min="-30" max="30" step="1"><input class="box" id="simb" type="text" inputmode="decimal" autocomplete="off" aria-label="Im a"></div>
+    </div>
+    <div id="pturn" hidden>
+      <div class="ctl"><label for="tmod">|a|</label><input type="range" id="tmod" min="25" max="400" step="5"><input class="box" id="tmodb" type="text" inputmode="decimal" autocomplete="off" aria-label="|a|"></div>
+      <div class="ctl"><label for="targ">arg a</label><input type="range" id="targ" min="-180" max="180" step="5"><input class="box" id="targb" type="text" inputmode="decimal" autocomplete="off" aria-label="arg a"></div>
+    </div>
+    <div id="pmob" hidden>
+      <p class="note mono">(a z + b) / (c z + d)</p>
+      <div class="mob">
+        <label>a<input class="box" id="ma" type="text" autocomplete="off" spellcheck="false"></label>
+        <label>b<input class="box" id="mb" type="text" autocomplete="off" spellcheck="false"></label>
+        <label>c<input class="box" id="mc" type="text" autocomplete="off" spellcheck="false"></label>
+        <label>d<input class="box" id="md" type="text" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="prow"><button id="mapply" type="button" data-t="apply"></button></div>
+      <p class="err" id="merr" role="alert"></p>
+    </div>
+    <div class="ctl"><label for="tt" data-t="tLabel"></label><input type="range" id="tt" min="0" max="100" step="1"><input class="box" id="ttb" type="text" inputmode="numeric" autocomplete="off" aria-label="t %"></div>
+    <div class="prow"><button id="play" type="button"></button><span class="grow note" id="step"></span></div>
+  </div>
+  <p class="note" data-t="howTo"></p>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const WIKI = '<a href="https://en.wikipedia.org/wiki/Riemann_sphere">Riemann sphere</a>, <a href="https://en.wikipedia.org/wiki/Stereographic_projection">Stereographic projection</a>, <a href="https://en.wikipedia.org/wiki/M%C3%B6bius_transformation">Möbius transformation</a>, <a href="https://en.wikipedia.org/wiki/Rhumb_line">Rhumb line (loxodrome)</a>';
+const PAGE = { id: "riemann", path: "riemann/", strings: {
+  "en-GB": {
+    title: "6 · The Riemann sphere",
+    lead: "Wrap the complex plane onto a ball: draw a line from the north pole through a point z of the plane; where it meets the ball is z on the sphere. The farther z goes, the closer it gets to the north pole, and the pole itself is the one point at infinity.",
+    home0: "⌂ Home", p0: "Unit circle → equator", p1: "Line → circle", p2: "Swap 0 and ∞", p3: "Loxodrome",
+    shapeHead: "Shape on the plane", s0: "Grid", s1: "Circles", s2: "Lines", s3: "Picture", s4: "Spiral",
+    mapHead: "Map", m0: "None", m4: "Möbius",
+    apply: "Apply", tLabel: "Time t (%)", play: "▶ Play", again: "↺ Again", pause: "❚❚ Pause",
+    stepOf: "Step {k} of {n}: {s}", none: "No map: the picture stays as it is. Pick one to see it move.",
+    k0: "shift", k1: "turn and scale", k2: "flip (1/z): half a turn of the sphere",
+    detZero: "a d − b c = 0: that is not a Möbius map (everything would go to one point). Kept the last map.",
+    badNum: "Type numbers like 2, −1.5, 0.5+1.25i or −i; each part within ±10.",
+    pointLabel: "Point |z|", toInf: "Send to ∞", clear: "Clear point",
+    tapHint: "Tap the plane or the sphere to pick a point.", absLine: "|z| = {v}", infLine: "z = ∞, the north pole",
+    detail: "z = {z} · height on the sphere {h} · {d} from the north pole",
+    detailInf: "every line on the plane runs through here",
+    tagN: "N = ∞", tagS: "S = 0",
+    howTo: "Drag to turn the sphere, pinch or scroll to zoom; with a mouse, hold the right button to move the view. Tap a point to see its line from the north pole. Keys: arrows turn, + and − zoom, 0 goes home.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>The ball has radius 1 and sits with its equator on the plane, so the plane cuts it in the unit circle, 0 touches the south pole and the north pole N = (0, 0, 1) stands for ∞. The point z = x + iy goes to <code>(2x, 2y, |z|² − 1) / (1 + |z|²)</code>; the line from N through that point hits the plane at z again. Circles on the plane become circles on the ball; a straight line becomes a circle through N, because a line reaches infinity in both directions.</p><p>A Möbius map <code>(a z + b) / (c z + d)</code> with ad − bc ≠ 0 moves the whole sphere, ∞ included: 1/0 = ∞ and the map sends ∞ to a/c. The page splits it into simple steps, a shift (+ d/c), a flip 1/z, a turn and scale, and another shift, and moves each one smoothly. The flip is a true half turn of the ball about the real axis, so 0 and ∞ change places.</p><p>Everything is computed in plain Ada with 64-bit floating point and only + − × ÷ (our own exp, log, sin and arctan), so the browser and the native program give the same numbers; a test compares them. The view is a parallel projection; lines behind the ball are drawn faint. After “Tap for sound” a quiet tone follows the point's height on the sphere and rises as it climbs toward ∞.</p>",
+    credit: "Step 6 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, " + WIKI + ". Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "6 · Die Riemannsche Zahlenkugel",
+    lead: "Wickle die komplexe Ebene auf eine Kugel: Ziehe eine Linie vom Nordpol durch einen Punkt z der Ebene; wo sie die Kugel trifft, liegt z auf der Kugel. Je weiter z wegläuft, desto näher kommt es dem Nordpol, und der Pol selbst ist der eine Punkt im Unendlichen.",
+    home0: "⌂ Start", p0: "Einheitskreis → Äquator", p1: "Gerade → Kreis", p2: "0 und ∞ tauschen", p3: "Loxodrome",
+    shapeHead: "Form auf der Ebene", s0: "Gitter", s1: "Kreise", s2: "Geraden", s3: "Bild", s4: "Spirale",
+    mapHead: "Abbildung", m0: "Keine", m4: "Möbius",
+    apply: "Übernehmen", tLabel: "Zeit t (%)", play: "▶ Abspielen", again: "↺ Noch mal", pause: "❚❚ Pause",
+    stepOf: "Schritt {k} von {n}: {s}", none: "Keine Abbildung: Das Bild bleibt, wie es ist. Wähle eine, um es zu bewegen.",
+    k0: "Verschiebung", k1: "Drehung und Streckung", k2: "Umklappen (1/z): eine halbe Drehung der Kugel",
+    detZero: "a d − b c = 0: Das ist keine Möbius-Abbildung (alles fiele auf einen Punkt). Die letzte bleibt.",
+    badNum: "Gib Zahlen wie 2, −1,5, 0,5+1,25i oder −i ein; jeder Teil zwischen ±10.",
+    pointLabel: "Punkt |z|", toInf: "Nach ∞ schicken", clear: "Punkt löschen",
+    tapHint: "Tippe auf die Ebene oder die Kugel, um einen Punkt zu wählen.", absLine: "|z| = {v}", infLine: "z = ∞, der Nordpol",
+    detail: "z = {z} · Höhe auf der Kugel {h} · {d} vom Nordpol",
+    detailInf: "jede Gerade der Ebene läuft hier hindurch",
+    tagN: "N = ∞", tagS: "S = 0",
+    howTo: "Ziehen dreht die Kugel, Zwei-Finger-Zoom oder Mausrad zoomt; mit der Maus verschiebt die rechte Taste die Ansicht. Tippe auf einen Punkt, um seine Linie vom Nordpol zu sehen. Tasten: Pfeile drehen, + und − zoomen, 0 zum Start.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Die Kugel hat Radius 1, ihr Äquator liegt in der Ebene, die Ebene schneidet sie also im Einheitskreis; 0 liegt am Südpol, und der Nordpol N = (0, 0, 1) steht für ∞. Der Punkt z = x + iy geht nach <code>(2x, 2y, |z|² − 1) / (1 + |z|²)</code>; die Linie von N durch diesen Punkt trifft die Ebene wieder in z. Kreise der Ebene werden Kreise auf der Kugel; eine Gerade wird ein Kreis durch N, denn sie läuft in beide Richtungen ins Unendliche.</p><p>Eine Möbius-Abbildung <code>(a z + b) / (c z + d)</code> mit ad − bc ≠ 0 bewegt die ganze Kugel, ∞ eingeschlossen: 1/0 = ∞, und ∞ geht nach a/c. Die Seite zerlegt sie in einfache Schritte, eine Verschiebung (+ d/c), das Umklappen 1/z, eine Drehstreckung und noch eine Verschiebung, und bewegt jeden sanft. Das Umklappen ist eine echte halbe Drehung der Kugel um die reelle Achse, daher tauschen 0 und ∞ die Plätze.</p><p>Alles wird in schlichtem Ada mit 64-Bit-Gleitkomma und nur + − × ÷ gerechnet (eigene exp-, log-, sin- und arctan-Funktionen), daher liefern Browser und natives Programm dieselben Zahlen; ein Test vergleicht sie. Die Ansicht ist eine Parallelprojektion; Linien hinter der Kugel sind blass. Nach „Für Ton tippen“ folgt ein leiser Ton der Höhe des Punktes auf der Kugel und steigt, wenn er auf ∞ zuklettert.</p>",
+    credit: "Schritt 6 des mathematischen Bogens des Manim-Videos „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, " + WIKI + ". Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "6 · La esfera de Riemann",
+    lead: "Envuelve el plano complejo en una bola: traza una recta desde el polo norte por un punto z del plano; donde corta la bola está z sobre la esfera. Cuanto más se aleja z, más se acerca al polo norte, y el polo mismo es el único punto del infinito.",
+    home0: "⌂ Inicio", p0: "Círculo unidad → ecuador", p1: "Recta → círculo", p2: "Intercambiar 0 e ∞", p3: "Loxodrómica",
+    shapeHead: "Forma en el plano", s0: "Cuadrícula", s1: "Círculos", s2: "Rectas", s3: "Dibujo", s4: "Espiral",
+    mapHead: "Transformación", m0: "Ninguna", m4: "Möbius",
+    apply: "Aplicar", tLabel: "Tiempo t (%)", play: "▶ Reproducir", again: "↺ Otra vez", pause: "❚❚ Pausa",
+    stepOf: "Paso {k} de {n}: {s}", none: "Sin transformación: el dibujo se queda igual. Elige una para verlo moverse.",
+    k0: "traslación", k1: "giro y escala", k2: "inversión (1/z): media vuelta de la esfera",
+    detZero: "a d − b c = 0: no es una transformación de Möbius (todo iría a un punto). Se mantiene la anterior.",
+    badNum: "Escribe números como 2, −1,5, 0,5+1,25i o −i; cada parte entre ±10.",
+    pointLabel: "Punto |z|", toInf: "Enviar a ∞", clear: "Borrar punto",
+    tapHint: "Toca el plano o la esfera para elegir un punto.", absLine: "|z| = {v}", infLine: "z = ∞, el polo norte",
+    detail: "z = {z} · altura en la esfera {h} · a {d} del polo norte",
+    detailInf: "todas las rectas del plano pasan por aquí",
+    tagN: "N = ∞", tagS: "S = 0",
+    howTo: "Arrastra para girar la esfera, pellizca o usa la rueda para hacer zoom; con ratón, el botón derecho mueve la vista. Toca un punto para ver su recta desde el polo norte. Teclas: flechas giran, + y − zoom, 0 vuelve al inicio.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>La bola tiene radio 1 y su ecuador está en el plano, así que el plano la corta en el círculo unidad; 0 toca el polo sur y el polo norte N = (0, 0, 1) representa ∞. El punto z = x + iy va a <code>(2x, 2y, |z|² − 1) / (1 + |z|²)</code>; la recta desde N por ese punto vuelve a cortar el plano en z. Los círculos del plano son círculos en la bola; una recta se vuelve un círculo por N, porque llega al infinito en los dos sentidos.</p><p>Una transformación de Möbius <code>(a z + b) / (c z + d)</code> con ad − bc ≠ 0 mueve toda la esfera, ∞ incluido: 1/0 = ∞ y ∞ va a a/c. La página la divide en pasos simples, una traslación (+ d/c), la inversión 1/z, un giro con escala y otra traslación, y mueve cada uno con suavidad. La inversión es una media vuelta real de la bola alrededor del eje real, así que 0 e ∞ cambian de sitio.</p><p>Todo se calcula en Ada sencillo con coma flotante de 64 bits y solo + − × ÷ (exp, log, sen y arctan propios), así que el navegador y el programa nativo dan los mismos números; una prueba los compara. La vista es una proyección paralela; las líneas detrás de la bola se ven tenues. Tras «Toca para sonido» un tono suave sigue la altura del punto en la esfera y sube cuando trepa hacia ∞.</p>",
+    credit: "Paso 6 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, " + WIKI + ". Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "6 · La sphère de Riemann",
+    lead: "Enroulez le plan complexe sur une boule : tracez une droite du pôle nord à travers un point z du plan ; là où elle touche la boule se trouve z sur la sphère. Plus z s’éloigne, plus il approche du pôle nord, et le pôle lui-même est l’unique point à l’infini.",
+    home0: "⌂ Accueil", p0: "Cercle unité → équateur", p1: "Droite → cercle", p2: "Échanger 0 et ∞", p3: "Loxodromie",
+    shapeHead: "Forme sur le plan", s0: "Grille", s1: "Cercles", s2: "Droites", s3: "Dessin", s4: "Spirale",
+    mapHead: "Transformation", m0: "Aucune", m4: "Möbius",
+    apply: "Appliquer", tLabel: "Temps t (%)", play: "▶ Lecture", again: "↺ Encore", pause: "❚❚ Pause",
+    stepOf: "Étape {k} sur {n} : {s}", none: "Pas de transformation : le dessin reste tel quel. Choisissez-en une pour le voir bouger.",
+    k0: "translation", k1: "rotation et homothétie", k2: "inversion (1/z) : un demi-tour de la sphère",
+    detZero: "a d − b c = 0 : ce n’est pas une transformation de Möbius (tout irait en un point). La précédente est gardée.",
+    badNum: "Tapez des nombres comme 2, −1,5, 0,5+1,25i ou −i ; chaque partie entre ±10.",
+    pointLabel: "Point |z|", toInf: "Envoyer à ∞", clear: "Effacer le point",
+    tapHint: "Touchez le plan ou la sphère pour choisir un point.", absLine: "|z| = {v}", infLine: "z = ∞, le pôle nord",
+    detail: "z = {z} · hauteur sur la sphère {h} · à {d} du pôle nord",
+    detailInf: "toutes les droites du plan passent par ici",
+    tagN: "N = ∞", tagS: "S = 0",
+    howTo: "Glissez pour tourner la sphère, pincez ou utilisez la molette pour zoomer ; à la souris, le bouton droit déplace la vue. Touchez un point pour voir sa droite depuis le pôle nord. Touches : flèches pour tourner, + et − pour zoomer, 0 pour revenir.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>La boule a pour rayon 1 et son équateur est dans le plan, qui la coupe donc selon le cercle unité ; 0 touche le pôle sud et le pôle nord N = (0, 0, 1) représente ∞. Le point z = x + iy va en <code>(2x, 2y, |z|² − 1) / (1 + |z|²)</code> ; la droite de N à ce point recoupe le plan en z. Les cercles du plan deviennent des cercles sur la boule ; une droite devient un cercle passant par N, car elle part à l’infini dans les deux sens.</p><p>Une transformation de Möbius <code>(a z + b) / (c z + d)</code> avec ad − bc ≠ 0 déplace toute la sphère, ∞ compris : 1/0 = ∞ et ∞ va en a/c. La page la découpe en étapes simples, une translation (+ d/c), l’inversion 1/z, une rotation-homothétie et une autre translation, et anime chacune en douceur. L’inversion est un vrai demi-tour de la boule autour de l’axe réel, d’où l’échange de 0 et ∞.</p><p>Tout est calculé en Ada simple, en virgule flottante 64 bits avec seulement + − × ÷ (nos propres exp, log, sin et arctan), si bien que le navigateur et le programme natif donnent les mêmes nombres ; un test les compare. La vue est une projection parallèle ; les lignes derrière la boule sont pâles. Après « Touchez pour le son », un son doux suit la hauteur du point sur la sphère et monte quand il grimpe vers ∞.</p>",
+    credit: "Étape 6 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, " + WIKI + ". Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.RS && RS.ready ? { shape: RS.e.rs_shape(), map: RS.e.rs_map(), params: Array.from({ length: 12 }, (_, i) => RS.e.rs_param(i)),
+    t: RS.e.rs_t(), steps: RS.e.rs_steps(), view: Array.from({ length: 8 }, (_, i) => RS.e.rs_view(i)), picked: RS.e.rs_point(0) === 1,
+    point: Array.from({ length: 15 }, (_, i) => RS.e.rs_point(i)), vertices: RS.verts, size: [cv.width, cv.height], playing: !!RS.anim, voice: !!RS.voice } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const RS = { ready: false, e: null, rs: 1, dirty: true, verts: 0, anim: null, slideAnim: null, voice: null, notes: 0, lastHz: 0,
+  menus: 0, picks: 0, draws: 0, lines: null, layers: null };
+window.RS = RS;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const $ = (id) => document.getElementById(id);
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function ls() { return isPhone() ? 1.5 : 1; }
+function lw(css) { return Math.max(css * ls(), 1) * RS.rs; }
+function supDigits(d) { return String(d).replace(/-/g, "⁻").replace(/\d/g, (c) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[c]); }
+function num(x, d) { return x.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"); }
+
+// ---- drawing -------------------------------------------------------------
+const CURVE = ["#ffb36b", "#6be3c9", "#ff7aa8", "#9ad1ff", "#c3a6ff", "#ffe08a", "#8be08b", "#ff9e6b"];
+function styleOf(layer, hidden, curve) {
+  const hl = curve === RS.e.rs_highlight();
+  switch (layer) {
+    case 0: return hidden ? ["rgba(140,165,215,0.10)", 0.8] : ["rgba(150,178,230,0.38)", 1];
+    case 1: return hidden ? ["rgba(143,182,255,0.25)", 1.2] : ["rgba(143,182,255,0.85)", 1.8];
+    case 2: return hidden ? ["rgba(120,140,185,0.10)", 0.8] : ["rgba(120,140,185,0.32)", 1];
+    case 3: return hl ? [hidden ? "rgba(255,209,102,0.45)" : "#ffd166", 3] : [CURVE[curve % 8] + (hidden ? "55" : "dd"), 2];
+    case 4: return hl ? [hidden ? "rgba(255,224,138,0.40)" : "#fff0b8", hidden ? 2 : 3.4] : [CURVE[curve % 8] + (hidden ? "44" : ""), hidden ? 1.4 : 2.6];
+    case 5: return [hidden ? "rgba(200,210,235,0.08)" : "rgba(200,210,235,0.28)", 1.2];
+    case 6: return [hidden ? "rgba(255,251,232,0.45)" : "#fffbe8", hidden ? 1.6 : 2.6];
+    default: return [hidden ? "rgba(200,210,235,0.06)" : "rgba(200,210,235,0.22)", 1.2];
+  }
+}
+// draw order: plane stuff, back of the sphere, ball, front
+const ORDER = [[2, 1], [7, 1], [3, 1], [2, 0], [7, 0], [3, 0], [0, 1], [1, 1], [5, 1], [4, 1], [6, 1], "ball", [0, 0], [1, 0], [5, 0], [4, 0], [6, 0]];
+function draw() {
+  const e = RS.e, W = cv.width, H = cv.height;
+  const n = e.rs_frame(); RS.verts = n;
+  const buf = new Int32Array(e.memory.buffer, e.rs_buffer(), n * 3);
+  const groups = new Map(), counts = {};
+  let px = 0, py = 0;
+  for (let i = 0; i < n; i++) {
+    const x = buf[3 * i] / 16, y = buf[3 * i + 1] / 16, f = buf[3 * i + 2];
+    if (!(f & 1)) {
+      const layer = (f >> 2) & 15, hidden = (f >> 1) & 1, curve = f >> 8;
+      const key = layer + "/" + hidden + "/" + (layer === 3 || layer === 4 ? curve : 0);
+      let g = groups.get(key);
+      if (!g) { g = { layer, hidden, curve, path: new Path2D(), last: -2 }; groups.set(key, g); }
+      if (g.last !== i - 1) g.path.moveTo(px, py);
+      g.path.lineTo(x, y); g.last = i;
+      counts[layer] = (counts[layer] || 0) + 1;
+    }
+    px = x; py = y;
+  }
+  RS.layers = counts;
+  ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, W, H);
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const cx = e.rs_view(5) / 16, cy = e.rs_view(6) / 16, r = e.rs_view(7) / 16;
+  const stroke = (layer, hidden) => {
+    for (const g of groups.values()) if (g.layer === layer && g.hidden === hidden) {
+      const [c, w] = styleOf(layer, hidden, g.curve); ctx.strokeStyle = c; ctx.lineWidth = lw(w); ctx.stroke(g.path);
+    }
+  };
+  for (const o of ORDER) {
+    if (o === "ball") {
+      if (r > 0.5) {
+        const gr = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
+        gr.addColorStop(0, "rgba(70,95,150,0.55)"); gr.addColorStop(0.7, "rgba(30,44,80,0.55)"); gr.addColorStop(1, "rgba(16,24,46,0.70)");
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.fill();
+        ctx.strokeStyle = "rgba(160,190,255,0.55)"; ctx.lineWidth = lw(1.2); ctx.stroke();
+      }
+    } else stroke(o[0], o[1]);
+  }
+  // markers: N, S, the point on the plane and on the sphere
+  const dotR = 3.2 * ls() * RS.rs;
+  const mk = (k) => ({ x: e.rs_marker(k, 0) / 16, y: e.rs_marker(k, 1) / 16, hidden: e.rs_marker(k, 2) === 1, shown: e.rs_marker(k, 3) === 1 });
+  ctx.font = Math.round(12 * ls() * RS.rs) + "px system-ui, sans-serif"; ctx.textBaseline = "middle";
+  for (const [k, label, col] of [[0, t("tagN"), "#ffd166"], [1, t("tagS"), "#6be3c9"]]) {
+    const m = mk(k); if (!m.shown) continue;
+    ctx.globalAlpha = m.hidden ? 0.35 : 1; ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(m.x, m.y, dotR, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillText(label, m.x + dotR * 2.2, m.y); ctx.globalAlpha = 1;
+  }
+  const P = mk(2), Q = mk(3);
+  if (P.shown) { ctx.globalAlpha = P.hidden ? 0.4 : 1; ctx.strokeStyle = "#fffbe8"; ctx.lineWidth = lw(2); ctx.beginPath(); ctx.arc(P.x, P.y, 6 * ls() * RS.rs, 0, 2 * Math.PI); ctx.stroke(); ctx.globalAlpha = 1; }
+  if (Q.shown) {
+    ctx.globalAlpha = Q.hidden ? 0.45 : 1;
+    ctx.fillStyle = "rgba(255,240,180,0.25)"; ctx.beginPath(); ctx.arc(Q.x, Q.y, dotR * 3, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = "#fff6d0"; ctx.beginPath(); ctx.arc(Q.x, Q.y, dotR * 1.4, 0, 2 * Math.PI); ctx.fill(); ctx.globalAlpha = 1;
+  }
+  RS.lines = { shape: lw(2.6) / RS.rs, pole: lw(2.6) / RS.rs, wire: lw(1) / RS.rs, dot: dotR * 1.4 / RS.rs };
+  RS.draws++; RS.dirty = false;
+}
+
+// ---- sound: one quiet sine voice, peak 0.008; pitch follows the height ------
+const PEAK = 0.008;
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+let fadeTimer = 0;
+function glide(hz, hold) {
+  if (!soundReady()) return;
+  const c = AUDIO.ctx, t0 = c.currentTime;
+  if (!RS.voice) {
+    playbackSession();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = hz; g.gain.value = 0.0001;
+    o.connect(g); g.connect(AUDIO.master); o.start();
+    RS.voice = { o, g, peak: PEAK };
+    RS.notes++; AUDIO.last = "note"; AUDIO.count++;
+  }
+  const { o, g } = RS.voice;
+  o.frequency.setTargetAtTime(hz, t0, 0.03);
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.linearRampToValueAtTime(PEAK, t0 + 0.04);
+  RS.lastHz = hz;
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => stopVoice(true), hold || 350);
+}
+function stopVoice(slow) {
+  if (!RS.voice) return;
+  const t0 = AUDIO.ctx.currentTime, { o, g } = RS.voice, f = slow ? 0.9 : 0.3;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + f); o.stop(t0 + f + 0.05);
+  RS.voice = null;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
+function pointNote(hold) { if (RS.e.rs_point(0) === 1) glide(RS.e.rs_point(10) / 1000, hold); }
+
+// ---- text --------------------------------------------------------------------
+function sci(m, ex) {                  // m in 100 .. 999 (signed), value m/100 · 10^ex
+  if (m === 0) return "0";
+  const v = m / 100 * Math.pow(10, ex);
+  if (ex >= -3 && ex < 6) return v.toLocaleString(lang, { maximumSignificantDigits: 3 }).replace("-", "−");
+  return ((m / 100).toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " × 10" + supDigits(ex)).replace("-", "−");
+}
+function zText() {
+  const e = RS.e, re = sci(e.rs_point(6), e.rs_point(7)), im = e.rs_point(8);
+  const ims = sci(Math.abs(im), e.rs_point(9));
+  return re + (im < 0 ? " − " : " + ") + ims + "i";
+}
+const PCT = { h: (v) => num(v / 10000, 3) };
+function refreshText() {
+  const e = RS.e, picked = e.rs_point(0) === 1, inf = picked && e.rs_point(1) === 1;
+  const abs = $("abs"), detail = $("detail");
+  if (!picked) { abs.className = "big"; abs.textContent = "—"; detail.textContent = t("tapHint"); $("barfill").style.width = "0"; }
+  else if (inf) { abs.className = "big inf"; abs.textContent = t("infLine"); detail.textContent = t("detailInf"); $("barfill").style.width = "100%"; }
+  else {
+    abs.className = "big"; abs.textContent = fmt(t("absLine"), { v: sci(e.rs_point(2), e.rs_point(3)) });
+    detail.textContent = fmt(t("detail"), { z: zText(), h: num(e.rs_point(4) / 10000, 3), d: num(e.rs_point(5) / 10000, 3) });
+    $("barfill").style.width = ((e.rs_point(4) / 10000 + 1) * 50).toFixed(1) + "%";
+  }
+  if (document.activeElement !== $("absbox")) {
+    const b = e.rs_point(12);
+    $("absbox").value = !picked ? "" : b < 0 ? "∞" : (b / 1000).toLocaleString(lang, { maximumSignificantDigits: 4 });
+  }
+  if (!RS.sliding) $("slide").value = picked ? e.rs_point(11) : 0;
+  $("tag").textContent = "";
+  // map controls
+  const m = e.rs_map();
+  document.querySelectorAll("[data-map]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.map) === m)));
+  document.querySelectorAll("[data-shape]").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.shape) === e.rs_shape())));
+  $("pshift").hidden = m !== 2; $("pturn").hidden = m !== 3; $("pmob").hidden = m !== 4;
+  const T = e.rs_t(), n = e.rs_steps();
+  if (document.activeElement !== $("ttb")) $("ttb").value = Math.round(T / 100);
+  $("tt").value = Math.round(T / 100);
+  const pl = $("play");
+  pl.disabled = n === 0; pl.classList.toggle("on", !!RS.anim);
+  pl.textContent = RS.anim ? t("pause") : T >= 10000 ? t("again") : t("play");
+  if (n === 0) $("step").textContent = t("none");
+  else {
+    const k = Math.min(n, Math.floor(T * n / 10000) + 1);
+    $("step").textContent = fmt(t("stepOf"), { k, n, s: t("k" + e.rs_step_kind(k)) });
+  }
+}
+function paramBoxes() {
+  const e = RS.e;
+  $("sre").value = Math.round(e.rs_param(0) / 10); $("sim").value = Math.round(e.rs_param(1) / 10);
+  $("sreb").value = num(e.rs_param(0) / 100, 1); $("simb").value = num(e.rs_param(1) / 100, 1);
+  $("tmod").value = e.rs_param(2); $("targ").value = e.rs_param(3);
+  $("tmodb").value = num(e.rs_param(2) / 100, 2); $("targb").value = e.rs_param(3).toLocaleString(lang).replace("-", "−") + "°";
+  ["ma", "mb", "mc", "md"].forEach((id, i) => { $(id).value = cText(e.rs_param(4 + 2 * i) / 100, e.rs_param(5 + 2 * i) / 100); $(id).classList.remove("bad"); });
+}
+PAGE.onLang = () => { if (RS.ready) { refreshText(); paramBoxes(); RS.dirty = true; } };
+
+// ---- number boxes: parse, clamp, round to the slider's step --------------------
+function parseNum(s) {
+  s = String(s).trim().replace(/[−–]/g, "-").replace(/\s/g, "").replace(/°$/, "");
+  if (/^-?\d{1,3}(\.\d{3})*,\d+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(",", ".");
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return NaN;
+  return Number(s);
+}
+function snap(v, lo, hi, step) { return Math.min(hi, Math.max(lo, Math.round(v / step) * step)); }
+function cText(re, im) {
+  const r = Math.round(re * 100) / 100, i = Math.round(im * 100) / 100;
+  const n2 = (x) => x.toLocaleString(lang, { maximumFractionDigits: 2 });
+  if (i === 0) return n2(r).replace("-", "−");
+  const is = Math.abs(i) === 1 ? "i" : n2(Math.abs(i)) + "i";
+  if (r === 0) return (i < 0 ? "−" : "") + is;
+  return n2(r).replace("-", "−") + (i < 0 ? " − " : " + ") + is;
+}
+function parseComplex(s) {
+  s = String(s).trim().replace(/[−–]/g, "-").replace(/\s/g, "").replace(/j/gi, "i").replace(/,/g, ".");
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))?(?:([+-])?((?:\d+\.?\d*|\.\d+))?\*?i)?$/.exec(s);
+  if (!s || !m || (m[1] === undefined && !/i$/.test(s))) return null;
+  let re = m[1] !== undefined ? Number(m[1]) : 0, im = 0;
+  if (/i$/.test(s)) {
+    if (m[1] !== undefined && !m[2]) return null;        // "2 3i"
+    im = (m[2] === "-" ? -1 : 1) * (m[3] !== undefined ? Number(m[3]) : 1);
+  }
+  if (!isFinite(re) || !isFinite(im)) return null;
+  return [snap(re, -10, 10, 0.01), snap(im, -10, 10, 0.01)];
+}
+
+// ---- actions -------------------------------------------------------------------
+function changed() { RS.dirty = true; refreshText(); }
+function setT(T) { RS.e.rs_set_t(Math.max(0, Math.min(10000, Math.round(T)))); changed(); }
+function play(fromStart) {
+  const e = RS.e;
+  if (e.rs_steps() === 0) return;
+  RS.slideAnim = null;
+  if (fromStart || e.rs_t() >= 10000) e.rs_set_t(0);
+  if (reducedMotion()) { setT(10000); pointNote(600); event("play", { map: e.rs_map(), reduced: true }); return; }
+  const n = e.rs_steps(), from = e.rs_t() / 10000;
+  RS.anim = { t0: performance.now(), from, dur: 1500 * n * (1 - from) + 1 };
+  event("play", { map: e.rs_map(), steps: n });
+  changed();
+}
+function stopAnim() { if (RS.anim) { RS.anim = null; changed(); } }
+function smooth(f) { return f * f * (3 - 2 * f); }
+function stepAnim(now) {
+  const a = RS.anim, e = RS.e, n = e.rs_steps();
+  const u = Math.min(1, (now - a.t0) / a.dur), g = a.from + (1 - a.from) * u;
+  const k = Math.min(n - 1, Math.floor(g * n)), f = g * n - k;
+  e.rs_set_t(Math.round(10000 * (u >= 1 ? 1 : (k + smooth(Math.min(1, f))) / n)));
+  pointNote(400);
+  if (u >= 1) { RS.anim = null; event("played", { map: e.rs_map() }); }
+  changed();
+}
+function setMap(k) {
+  stopAnim(); RS.e.rs_set_map(k); event("map", { map: k }); paramBoxes();
+  if (k) play(true); else changed();
+}
+function setShape(k) { RS.e.rs_set_shape(k); event("shape", { shape: k }); changed(); }
+function sendToInf() {
+  const e = RS.e;
+  if (e.rs_point(0) !== 1) e.rs_pick_abs(1000);
+  const s0 = e.rs_point(11);
+  if (reducedMotion() || s0 >= 10000) { e.rs_pick_slide(10000); pointNote(700); event("to_inf", { reduced: reducedMotion() }); changed(); return; }
+  RS.anim = null; RS.slideAnim = { t0: performance.now(), s0, dur: 2400 };
+  event("to_inf", {}); changed();
+}
+function stepSlide(now) {
+  const a = RS.slideAnim, u = Math.min(1, (now - a.t0) / a.dur);
+  RS.e.rs_pick_slide(Math.round(a.s0 + (10000 - a.s0) * smooth(u)));
+  pointNote(500);
+  if (u >= 1) RS.slideAnim = null;
+  changed();
+}
+function pick(x, y) {
+  const k = RS.e.rs_pick(Math.round(x * 16), Math.round(y * 16));
+  if (k > 0) { RS.picks++; RS.slideAnim = null; event("pick", { on: k === 1 ? "plane" : "sphere", abs: RS.e.rs_point(12) }); pointNote(500); changed(); }
+  return k;
+}
+
+// boxes and sliders
+function wireBox(box, apply) {
+  const go = () => { const ok = apply(box.value); box.classList.toggle("bad", !ok); if (!ok) setTimeout(() => box.classList.remove("bad"), 1200); paramBoxes(); changed(); };
+  box.addEventListener("change", go);
+  box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); box.blur(); } });
+}
+function shiftFrom(re, im) { return RS.e.rs_set_shift(Math.round(re * 100), Math.round(im * 100)) === 0; }
+function turnFrom(m, d) { return RS.e.rs_set_turn(Math.round(m * 100), Math.round(d)) === 0; }
+$("sre").addEventListener("input", () => { shiftFrom($("sre").value / 10, RS.e.rs_param(1) / 100); paramBoxes(); changed(); });
+$("sim").addEventListener("input", () => { shiftFrom(RS.e.rs_param(0) / 100, $("sim").value / 10); paramBoxes(); changed(); });
+$("tmod").addEventListener("input", () => { turnFrom($("tmod").value / 100, RS.e.rs_param(3)); paramBoxes(); changed(); });
+$("targ").addEventListener("input", () => { turnFrom(RS.e.rs_param(2) / 100, Number($("targ").value)); paramBoxes(); changed(); });
+wireBox($("sreb"), (s) => { const v = parseNum(s); return isFinite(v) && shiftFrom(snap(v, -3, 3, 0.1), RS.e.rs_param(1) / 100); });
+wireBox($("simb"), (s) => { const v = parseNum(s); return isFinite(v) && shiftFrom(RS.e.rs_param(0) / 100, snap(v, -3, 3, 0.1)); });
+wireBox($("tmodb"), (s) => { const v = parseNum(s); return isFinite(v) && turnFrom(snap(v, 0.25, 4, 0.05), RS.e.rs_param(3)); });
+wireBox($("targb"), (s) => { const v = parseNum(s); return isFinite(v) && turnFrom(RS.e.rs_param(2) / 100, snap(v, -180, 180, 5)); });
+$("tt").addEventListener("input", () => { stopAnim(); setT(Number($("tt").value) * 100); pointNote(300); });
+wireBox($("ttb"), (s) => { const v = parseNum(String(s).replace("%", "")); if (!isFinite(v)) return false; stopAnim(); setT(snap(v, 0, 100, 1) * 100); return true; });
+$("slide").addEventListener("input", () => { RS.sliding = true; RS.slideAnim = null; RS.e.rs_pick_slide(Number($("slide").value)); pointNote(300); changed(); RS.sliding = false; });
+wireBox($("absbox"), (s) => {
+  const z = String(s).trim().toLowerCase();
+  if (["∞", "inf", "infinity", "unendlich", "infinito", "infini"].includes(z)) return RS.e.rs_pick_abs(-1) === 0 && (pointNote(600), true);
+  const v = parseNum(s); if (!isFinite(v) || v < 0) return false;
+  const c = Math.min(1e6, v), r = c === 0 ? 0 : Number(c.toPrecision(4));
+  RS.slideAnim = null; const ok = RS.e.rs_pick_abs(Math.round(r * 1000)) === 0; pointNote(600); return ok;
+});
+function applyMobius() {
+  const vals = ["ma", "mb", "mc", "md"].map((id) => parseComplex($(id).value));
+  const err = $("merr");
+  vals.forEach((v, i) => $(["ma", "mb", "mc", "md"][i]).classList.toggle("bad", !v));
+  if (vals.some((v) => !v)) { err.textContent = t("badNum"); event("mobius", { ok: false, why: "parse" }); return false; }
+  const h = vals.flatMap(([r, i]) => [Math.round(r * 100), Math.round(i * 100)]);
+  if (RS.e.rs_set_mobius(...h) !== 0) { err.textContent = t("detZero"); event("mobius", { ok: false, why: "det" }); paramBoxes(); changed(); return false; }
+  err.textContent = ""; event("mobius", { ok: true }); paramBoxes(); play(true); return true;
+}
+$("mapply").addEventListener("click", applyMobius);
+["ma", "mb", "mc", "md"].forEach((id) => $(id).addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); applyMobius(); } }));
+$("play").addEventListener("click", () => { if (RS.anim) { stopAnim(); event("pause"); } else play(false); });
+$("toinf").addEventListener("click", sendToInf);
+$("clear").addEventListener("click", () => { RS.slideAnim = null; RS.e.rs_pick_clear(); stopVoice(); event("clear"); changed(); });
+document.querySelectorAll("[data-map]").forEach((b) => b.addEventListener("click", () => setMap(Number(b.dataset.map))));
+document.querySelectorAll("[data-shape]").forEach((b) => b.addEventListener("click", () => setShape(Number(b.dataset.shape))));
+$("home").addEventListener("click", () => { RS.e.rs_home(); event("home"); changed(); });
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const k = Number(b.dataset.preset); stopAnim(); RS.slideAnim = null;
+  RS.e.rs_preset(k); event("preset", { i: k }); paramBoxes(); $("merr").textContent = "";
+  pointNote(600);
+  if (RS.e.rs_steps() > 0) play(true); else changed();
+}));
+
+// ---- gestures: drag turns, pinch / wheel zooms, right or middle drag pans, tap picks
+const pointers = new Map();
+let pinch = null, moved = 0, downT = 0, dragOnly = false, zoomRest = 0;
+function local(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * cv.width / r.width, (ev.clientY - r.top) * cv.height / r.height]; }
+function zoomBy(x, y, steps) {
+  zoomRest += steps;
+  const i = Math.trunc(zoomRest);
+  if (i) { RS.e.rs_zoom_at(Math.round(x * 16), Math.round(y * 16), Math.max(-64, Math.min(64, i))); zoomRest -= i; changed(); }
+}
+function pinchState() {
+  const [a, b] = [...pointers.values()];
+  return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+}
+cv.addEventListener("pointerdown", (ev) => {
+  if (!RS.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+  pointers.set(ev.pointerId, local(ev));
+  if (pointers.size === 1) { moved = 0; downT = performance.now(); dragOnly = ev.pointerType === "mouse" && (ev.button === 1 || ev.button === 2); }
+  if (dragOnly) ev.preventDefault();
+  if (pointers.size === 2) pinch = pinchState();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size === 1) {
+    const dx = p[0] - old[0], dy = p[1] - old[1];
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (dragOnly) { if (dx || dy) { RS.e.rs_pan(Math.round(dx * 16), Math.round(dy * 16)); changed(); } }
+    else if (moved > 8 * RS.rs) {
+      const k = 18000 / Math.max(200, Math.min(cv.width, cv.height));     // half the short side: 90°
+      RS.e.rs_rotate(Math.round(dx * k), Math.round(dy * k)); changed();
+    }
+  } else if (pointers.size === 2 && pinch) {
+    const now = pinchState();
+    RS.e.rs_pan(Math.round((now.m[0] - pinch.m[0]) * 16), Math.round((now.m[1] - pinch.m[1]) * 16));
+    zoomBy(now.m[0], now.m[1], 16 * Math.log2(now.d / pinch.d));
+    changed(); pinch = now; moved += 99;
+  }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom: RS.e.rs_view(2) }); pinch = null; }
+  if (pointers.size === 0 && dragOnly) { if (moved > 0) event("mouse_drag", { button: "right/middle" }); dragOnly = false; return; }
+  if (pointers.size === 0 && moved > 8 * RS.rs && moved < 99) event("rotate", { yaw: RS.e.rs_view(0), pitch: RS.e.rs_view(1) });
+  if (pointers.size === 0 && moved <= 8 * RS.rs && ev.type === "pointerup" && performance.now() - downT < 500) pick(p[0], p[1]);
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+cv.addEventListener("gesturestart", (ev) => ev.preventDefault());
+cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+cv.addEventListener("contextmenu", (ev) => { ev.preventDefault(); RS.menus++; });   // canvas only
+cv.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+cv.addEventListener("auxclick", (ev) => ev.preventDefault());
+cv.addEventListener("wheel", (ev) => {
+  if (!RS.ready) return;
+  ev.preventDefault();
+  const [x, y] = local(ev);
+  zoomBy(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
+}, { passive: false });
+window.addEventListener("keydown", (ev) => {
+  if (!RS.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT") return;
+  const W = cv.width, H = cv.height, e = RS.e;
+  const keys = { ArrowLeft: [-500, 0], ArrowRight: [500, 0], ArrowUp: [0, -500], ArrowDown: [0, 500] };
+  if (keys[ev.key] && ev.target === document.body) { ev.preventDefault(); e.rs_rotate(...keys[ev.key]); changed(); }
+  else if (ev.key === "+" || ev.key === "=") { e.rs_zoom_at(W * 8, H * 8, 4); changed(); }
+  else if (ev.key === "-") { e.rs_zoom_at(W * 8, H * 8, -4); changed(); }
+  else if (ev.key === "0") { e.rs_home(); changed(); }
+});
+
+function resize() {
+  const w = Math.max(200, $("stage").clientWidth);          // inside the 1 px border
+  const h = Math.floor(Math.min(w * (isPhone() ? 1.1 : 0.62), Math.max(280, innerHeight * 0.66)));
+  let rs = Math.min(2, devicePixelRatio || 1);
+  while (Math.round(w * rs) * Math.round(h * rs) > 1900000) rs *= 0.9;
+  RS.rs = rs;
+  cv.width = Math.round(w * rs); cv.height = Math.round(h * rs); cv.style.height = h + "px";
+  RS.e.rs_set_size(cv.width, cv.height);
+  RS.dirty = true;
+}
+window.addEventListener("resize", () => { if (RS.ready) resize(); });
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!RS.ready) return;
+  if (RS.anim) stepAnim(now);
+  else if (RS.slideAnim) stepSlide(now);
+  if (RS.dirty) { draw(); countFrame(); }
+}
+
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    RS.e = instance.exports;
+    RS.e.it_init();
+    RS.ready = true;
+    resize(); paramBoxes(); refreshText();
+    event("ready", { abi: RS.e.it_abi_version(), version: RS.e.it_version_major() + "." + RS.e.it_version_minor() + "." + RS.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "riemann/index.html", 0);
+    $("detail").textContent = t("loadError") + " " + err;
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

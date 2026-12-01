@@ -12,6 +12,8 @@ with Epicycles;
 with Lissajous;
 with Collatz;
 with Mandelbrot;
+with Riemann;
+with Host_API.Sphere;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -29,6 +31,8 @@ procedure Smoke is
 
    type Count_List is array (Positive range <>) of Epicycles.Circle_Count;
    type Phase_List is array (Positive range <>) of Lissajous.Phase_Degrees;
+   type Real_List is array (Positive range <>) of Real;
+   type Int_List is array (Positive range <>) of Integer;
    function To_Sub_Check (V : Long_Float) return Integer is (Integer (Floor (16.0 * V + 0.5)));
    T : constant Table := Build;
    A : constant Angle_Table := Make_Angles;
@@ -143,8 +147,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 7 and then Version_Major = 0 and then Version_Minor = 5
-          and then Version_Patch = 1, "versions 0.5.1, ABI 7");
+   Check (ABI_Version = 8 and then Version_Major = 0 and then Version_Minor = 6
+          and then Version_Patch = 0, "versions 0.6, ABI 8");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -582,6 +586,317 @@ begin
           and then JL_Pixel (3_600) = -1, "Julia set of -1 (last pick: the mini-brot centre): centre inside, corner outside");
    MD_Home;
    MD_Set_Size (390, 390);
+
+
+   --  Real_Math v0.6: Exp, Ln, Arctan2
+   declare
+      E1    : constant Real := 2.71828_18284_59045_23536;
+      Worst : Real := 0.0;
+      X     : Real;
+   begin
+      Check (Exp (0.0) = 1.0 and then abs (Exp (1.0) - E1) <= 4.5E-16 and then abs (Exp (-1.0) * Exp (1.0) - 1.0) <= 4.5E-16,
+             "Exp (0) = 1, Exp (1) = e, Exp (-1) Exp (1) = 1");
+      Check (abs (Exp (10.0) / 22_026.46579_48067_17 - 1.0) <= 1.0E-15 and then Exp (-200.0) > 0.0
+             and then abs (Exp (200.0) / 7.225_973_768_125_749E86 - 1.0) <= 1.0E-14, "Exp (10), Exp (+-200)");
+      Check (Ln (1.0) = 0.0 and then abs (Ln (E1) - 1.0) <= 2.3E-16 and then abs (Ln (2.0) - 0.69314_71805_59945_3) <= 1.2E-16
+             and then abs (Ln (1.0E200) - 460.517_018_598_809_1) <= 1.0E-12 and then abs (Ln (1.0E-200) + 460.517_018_598_809_1) <= 1.0E-12,
+             "Ln (1), Ln (e), Ln (2), Ln (1e+-200)");
+      for K in 0 .. 108 loop
+         X := -20.0 + 0.37 * Real (K);
+         Worst := Real'Max (Worst, abs (Ln (Exp (X)) - X) / Real'Max (1.0, abs X));
+      end loop;
+      Check (Worst <= 1.0E-15, "Ln (Exp (x)) = x for x = -20 .. 20");
+      Check (Arctan2 (0.0, 1.0) = 0.0 and then Arctan2 (1.0, 0.0) = Half_Pi and then Arctan2 (0.0, -1.0) = Pi
+             and then Arctan2 (-1.0, 0.0) = -Half_Pi and then Arctan2 (0.0, 0.0) = 0.0,
+             "Arctan2 on the axes");
+      Check (abs (Arctan2 (1.0, 1.0) - Pi / 4.0) <= 2.0E-16 and then abs (Arctan2 (1.0, -1.0) - 0.75 * Pi) <= 4.5E-16
+             and then abs (Arctan2 (-1.0, -1.0) + 0.75 * Pi) <= 4.5E-16
+             and then abs (Arctan2 (1.0, 1.73205_08075_68877_29) - Pi / 6.0) <= 2.0E-16, "Arctan2: 45, 135, -135 and 30 degrees");
+      Worst := 0.0;
+      for K in 1 .. 719 loop
+         X := -Pi + Pi * Real (K) / 360.0;
+         Worst := Real'Max (Worst, abs (Arctan2 (Sin (X), Cos (X)) - X));
+      end loop;
+      Check (Worst <= 1.0E-15, "Arctan2 (sin a, cos a) = a around the circle");
+   end;
+
+   --  Riemann (item 6)
+   declare
+      use Riemann;
+      function Pt (Re, Im : Real) return Ext is (Finite ((Re, Im)));
+      function Chord (P, Q : Vec3) return Real is (Sqrt (Norm2 ((P.X - Q.X, P.Y - Q.Y, P.Z - Q.Z))));
+      function Close (P, Q : Ext; Tol : Real := 1.0E-12) return Boolean is (Chord (To_Sphere (P), To_Sphere (Q)) <= Tol);
+      function Cross (A, B : Vec3) return Vec3 is ((A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X));
+      function Dot (A, B : Vec3) return Real is (A.X * B.X + A.Y * B.Y + A.Z * B.Z);
+      function Minus (A, B : Vec3) return Vec3 is ((A.X - B.X, A.Y - B.Y, A.Z - B.Z));
+      --  All points of a curve's image on one plane (a circle on the sphere); through N or not.
+      type Ext_List is array (Positive range <>) of Ext;
+      function Coplanar (L : Ext_List; Through_N : out Boolean) return Boolean is
+         A : constant Vec3 := To_Sphere (L (L'First));
+         N : constant Vec3 := Cross (Minus (To_Sphere (L (L'First + L'Length / 3)), A), Minus (To_Sphere (L (L'First + 2 * L'Length / 3)), A));
+         Len : constant Real := Sqrt (Norm2 (N));
+         Ok  : Boolean := Len > 1.0E-6;
+      begin
+         for P of L loop
+            Ok := Ok and then abs (Dot (N, Minus (To_Sphere (P), A))) <= 1.0E-11 * Len;
+         end loop;
+         Through_N := abs (Dot (N, Minus (North, A))) <= 1.0E-11 * Len;
+         return Ok;
+      end Coplanar;
+      Cayley : constant Mobius := ((1.0, 0.0), (0.0, -1.0), (1.0, 0.0), (0.0, 1.0));     --  (z - i) / (z + i)
+      Inv    : constant Mobius := ((0.0, 0.0), (1.0, 0.0), (1.0, 0.0), (0.0, 0.0));
+      S      : Vec3;
+      Worst  : Real := 0.0;
+      Thru   : Boolean;
+      Line   : Ext_List (1 .. 40);
+      Circ   : Ext_List (1 .. 40);
+      Sn, Cs : Unit_Range;
+   begin
+      Check (To_Sphere (Pt (0.0, 0.0)) = (0.0, 0.0, -1.0) and then To_Sphere (Pt (1.0, 0.0)) = (1.0, 0.0, 0.0)
+             and then To_Sphere (Pt (0.0, 1.0)) = (0.0, 1.0, 0.0) and then To_Sphere (Infinity) = North,
+             "stereographic: 0 -> south pole, 1 and i -> equator, infinity -> north pole");
+      for K in 0 .. 359 loop
+         Sin_Cos (Real (K) * Pi / 180.0, Sn, Cs);
+         Worst := Real'Max (Worst, abs To_Sphere (Pt (Cs, Sn)).Z);
+      end loop;
+      Check (Worst <= 1.0E-15, "the unit circle lands on the equator");
+      Worst := 0.0;
+      for I in -6 .. 6 loop
+         for J in -6 .. 6 loop
+            declare
+               Z : constant Ext := Pt (0.7 * Real (I) ** 3, -0.3 * Real (J));
+               B : constant Ext := To_Plane (To_Sphere (Z));
+            begin
+               Worst := Real'Max (Worst, Max_Norm (B.Z - Z.Z) / Real'Max (1.0, Max_Norm (Z.Z)));
+            end;
+         end loop;
+      end loop;
+      Check (Worst <= 1.0E-13, "back from the sphere: To_Plane (To_Sphere (z)) = z");
+      Check (To_Plane (North).Inf and then To_Plane ((0.0, 0.0, -1.0)) = Pt (0.0, 0.0) and then Finite ((2.0E150, 0.0)).Inf,
+             "To_Plane: north pole is infinity, south pole 0; beyond 1e150 counts as infinity");
+      Check (abs (Pole_Distance (Pt (1.0E6, 0.0)) - 2.0E-6) <= 1.0E-18 and then Pole_Distance (Infinity) = 0.0
+             and then abs (Pole_Distance (Pt (1.0, 0.0)) - Sqrt (2.0)) <= 3.0E-16
+             and then Pole_Distance (Pt (10.0, 0.0)) > Pole_Distance (Pt (100.0, 0.0))
+             and then Pole_Distance (Pt (100.0, 0.0)) > Pole_Distance (Pt (1.0E3, 0.0)),
+             "far points come close to the north pole: 2 / sqrt (1 + |z|^2)");
+      --  a line becomes a circle through N; a circle one that misses N
+      for K in 1 .. 40 loop
+         Line (K) := Pt (1.5, -50.0 + 2.5 * Real (K) - 0.37);
+         Sin_Cos (Real (K) * 0.157, Sn, Cs);
+         Circ (K) := Pt (1.2 + 0.5 * Cs, 0.9 + 0.5 * Sn);
+      end loop;
+      Check (Coplanar (Line, Thru) and then Thru, "the line Re z = 1.5 becomes a circle through the north pole");
+      Check (Coplanar (Circ, Thru) and then not Thru, "a circle in the plane becomes a circle missing the north pole");
+      --  Moebius maps
+      Check (Apply (Inv, Pt (0.0, 0.0)).Inf and then Apply (Inv, Infinity) = Pt (0.0, 0.0) and then Apply (Inv, Pt (2.0, 0.0)) = Pt (0.5, 0.0),
+             "1/z swaps 0 and infinity");
+      Worst := 0.0;
+      for K in 1 .. 40 loop
+         declare
+            A : constant Vec3 := To_Sphere (Circ (K));
+            B : constant Vec3 := To_Sphere (Apply (Inv, Circ (K)));
+         begin
+            Worst := Real'Max (Worst, Chord (B, (A.X, -A.Y, -A.Z)));
+         end;
+      end loop;
+      Check (Worst <= 1.0E-15, "1/z turns the sphere half round the real axis: (X, Y, Z) -> (X, -Y, -Z)");
+      Check (Is_Map (Cayley) and then Close (Apply (Cayley, Pt (0.0, 1.0)), Pt (0.0, 0.0)) and then Apply (Cayley, Pt (0.0, -1.0)).Inf
+             and then Close (Apply (Cayley, Infinity), Pt (1.0, 0.0)) and then Close (Apply (Cayley, Pt (0.0, 0.0)), Pt (-1.0, 0.0)),
+             "(z - i) / (z + i): i -> 0, -i -> infinity, infinity -> 1, 0 -> -1");
+      Worst := 0.0;
+      for K in -20 .. 20 loop
+         Worst := Real'Max (Worst, abs (Abs2 (Apply (Cayley, Pt (0.37 * Real (K), 0.0)).Z) - 1.0));
+      end loop;
+      Check (Worst <= 1.0E-14, "(z - i) / (z + i) sends the real line onto the unit circle");
+      declare
+         Img : Ext_List (1 .. 40);
+      begin
+         for K in 1 .. 40 loop
+            Img (K) := Apply (Cayley, Circ (K));
+         end loop;
+         Check (Coplanar (Img, Thru), "a Moebius map keeps circles circles");
+      end;
+      Check (not Is_Map (((1.0, 0.0), (2.0, 0.0), (2.0, 0.0), (4.0, 0.0))), "a d - b c = 0 is not a map");
+      --  the animation chains
+      declare
+         Maps : constant array (1 .. 5) of Mobius :=
+           [Inv, ((1.0, 0.0), (1.0, 0.5), (0.0, 0.0), (1.0, 0.0)), ((1.06, 1.06), (0.0, 0.0), (0.0, 0.0), (1.0, 0.0)), Cayley,
+            ((2.0, -1.0), (0.5, 3.0), (0.0, 0.0), (-1.5, 0.25))];
+         Counts : constant array (1 .. 5) of Natural := [1, 1, 1, 4, 2];
+         Pts : constant Ext_List := [Pt (0.0, 0.0), Pt (1.0, 0.0), Pt (-0.3, 2.2), Infinity, Pt (0.0, -1.0), Pt (40.0, -7.0)];
+         Ok_Counts : Boolean := True;
+         Ok_Zero   : Boolean := True;
+      begin
+         Worst := 0.0;
+         for I in Maps'Range loop
+            declare
+               C : constant Chain := Chain_Of (Maps (I));
+            begin
+               Ok_Counts := Ok_Counts and then C.Count = Counts (I);
+               for P of Pts loop
+                  Worst := Real'Max (Worst, Chord (To_Sphere (Run (C, 1.0, P)), To_Sphere (Apply (Maps (I), P))));
+                  Worst := Real'Max (Worst, Chord (To_Sphere (Apply (Matrix_At (C, 1.0), P)), To_Sphere (Apply (Maps (I), P))));
+                  for T of Real_List'[0.3, 0.71] loop
+                     Worst := Real'Max (Worst, Chord (To_Sphere (Run (C, T, P)), To_Sphere (Apply (Matrix_At (C, T), P))));
+                  end loop;
+                  Ok_Zero := Ok_Zero and then Run (C, 0.0, P) = P;
+               end loop;
+            end;
+         end loop;
+         Check (Ok_Counts, "chains: 1/z, z + a, a z one step each; (z - i)/(z + i) four; c = 0 two");
+         Check (Worst <= 1.0E-12, "each chain ends exactly on its map, and Matrix_At agrees with Run on the way");
+         Check (Ok_Zero, "at time 0 every chain is the identity");
+      end;
+      Check (Close (Partial (Flip_Step, 0.5, Pt (0.0, 0.0)), Pt (0.0, 1.0), 1.0E-15)
+             or else Close (Partial (Flip_Step, 0.5, Pt (0.0, 0.0)), Pt (0.0, -1.0), 1.0E-15),
+             "half a flip takes the south pole to the equator at +-i");
+      Worst := 0.0;
+      for K in 1 .. 39 loop
+         Worst := Real'Max (Worst, abs (Chord (To_Sphere (Partial (Flip_Step, 0.37, Circ (K))), To_Sphere (Partial (Flip_Step, 0.37, Line (K))))
+                                        - Chord (To_Sphere (Circ (K)), To_Sphere (Line (K)))));
+      end loop;
+      Check (Worst <= 1.0E-14, "every moment of the flip is a rigid turn of the sphere (distances kept)");
+      Check (Close (Partial (Make_Turn_Scale ((4.0, 0.0)), 0.5, Pt (1.0, 0.0)), Pt (2.0, 0.0), 1.0E-15)
+             and then Close (Partial (Make_Turn_Scale ((0.0, 1.0)), 0.5, Pt (1.0, 0.0)), Pt (Sqrt (0.5), Sqrt (0.5)), 1.0E-15)
+             and then Partial (Make_Turn_Scale ((0.0, 1.0)), 1.0, Pt (1.0, 0.0)) = Pt (0.0, 1.0),
+             "turn and scale: halfway to x4 is x2, halfway to i is e^(i pi/4), the end is exact");
+      Check (Height_Note (-1.0) = 196_000 and then Height_Note (1.0) >= 783_000 and then Height_Note (0.0) > Height_Note (-0.5)
+             and then Height_Note (0.5) > Height_Note (0.0), "notes rise with height on the sphere");
+      S := To_Sphere (Pt (Exp (-6.0), 0.0));
+      Check (S.Z < -0.9999 and then To_Sphere (Pt (Exp (6.0), 0.0)).Z > 0.9999, "the loxodrome's ends sit next to the poles");
+   end;
+
+   --  Host_API.Sphere (rs_*), natively
+   declare
+      use Host_API.Sphere;
+      N_Before : Integer;
+      Ignore   : Integer;
+      Total    : Integer;
+      function Layer_Count (L : Natural) return Natural is
+         C : Natural := 0;
+      begin
+         for I in 0 .. Total - 1 loop
+            if RS_Vertex (I, 2) / 4 mod 16 = L then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Layer_Count;
+      function Hidden_Count return Natural is
+         C : Natural := 0;
+      begin
+         for I in 0 .. Total - 1 loop
+            if RS_Vertex (I, 2) / 2 mod 2 = 1 then
+               C := C + 1;
+            end if;
+         end loop;
+         return C;
+      end Hidden_Count;
+   begin
+      RS_Set_Size (400, 400);
+      Check (RS_View (0) = -2_500 and then RS_View (1) = 2_800 and then RS_View (2) = 16 and then RS_View (5) = 16 * 200
+             and then RS_View (7) = 16 * 120 and then RS_Map = 0 and then RS_Shape = 0 and then RS_Point (0) = 0,
+             "rs defaults: yaw -25, pitch 28, x1, radius 120 px at 400 px, grid, no map, no point");
+      Total := RS_Frame;
+      Check (Total > 1_000 and then Total < 24_576 and then Layer_Count (3) > 0 and then Layer_Count (4) = 10 * 129
+             and then Layer_Count (5) = 0 and then Layer_Count (7) = 0 and then Layer_Count (0) = 12 * 37 + 4 * 73
+             and then Layer_Count (1) = 73 and then Layer_Count (6) = 0,
+             "rs_frame: wire, equator, grid and the shape on plane and sphere");
+      Check (Hidden_Count > 100 and then Hidden_Count < Total - 100, "some lines hide behind the sphere, most do not");
+      Check (RS_Vertex (0, 2) mod 2 = 1 and then RS_Vertex (Total, 0) = -1, "lines start with a pen-up; past the end is -1");
+      RS_Rotate (500, 7_000);
+      Check (RS_View (0) = -2_000 and then RS_View (1) = 8_900, "rs_rotate: pitch stops at 89 degrees");
+      RS_Rotate (-17_000, -8_900);
+      Check (RS_View (0) = 17_000 and then RS_View (1) = 0, "rs_rotate: yaw wraps round");
+      RS_Home;
+      declare
+         X0 : constant Integer := RS_Marker (0, 0);
+         Y0 : constant Integer := RS_Marker (0, 1);
+      begin
+         RS_Zoom_At (X0, Y0, 16);
+         Check (RS_View (2) = 32 and then abs (RS_Marker (0, 0) - X0) <= 1 and then abs (RS_Marker (0, 1) - Y0) <= 1
+                and then RS_View (7) = 16 * 240, "rs_zoom_at: twice the size, the north pole stays under the finger");
+      end;
+      RS_Zoom_At (0, 0, 64);
+      Check (RS_View (2) = 64, "zoom stops at x8");
+      RS_Home;
+      RS_Pan (160, -320);
+      Check (RS_View (5) = 16 * 210 and then RS_View (6) = 16 * 180, "rs_pan moves the picture");
+      RS_Home;
+      --  picking
+      Check (RS_Pick (RS_View (5) + 2 * RS_View (7), RS_View (6)) = 1 and then RS_Point (0) = 1
+             and then RS_Point (2) = 200 and then RS_Point (3) = 0, "a tap on the plane two radii right of the centre picks |z| = 2");
+      Check (RS_Pick (RS_Marker (0, 0), RS_Marker (0, 1) + 8) = 2 and then RS_Point (1) = 0 and then RS_Point (4) > 9_900,
+             "a tap just below the north pole picks a point on the sphere, very far out");
+      Check (RS_Pick (-1_000_000, -1_000_000) = 0 and then RS_Pick (2_000_000, 0) = -1, "taps on nothing pick nothing");
+      RS_Pick_Slide (5_000);
+      Check (abs (RS_Point (2) - 100) <= 1 and then abs (RS_Point (4)) <= 1 and then abs (RS_Point (5) - 14_142) <= 1
+             and then RS_Point (11) = 5_000, "slide halfway: |z| = 1, on the equator, sqrt 2 from the north pole");
+      N_Before := RS_Point (5);
+      for Milli of Int_List'[10_000, 100_000, 1_000_000, 1_000_000_000] loop
+         Check (RS_Pick_Abs (Milli) = 0 and then RS_Point (5) < N_Before and then RS_Point (4) > 0, "the readout grows towards the pole:" & Milli'Image);
+         N_Before := RS_Point (5);
+      end loop;
+      RS_Pick_Slide (10_000);
+      Check (RS_Point (1) = 1 and then RS_Point (5) = 0 and then RS_Point (4) = 10_000 and then RS_Point (12) = -1
+             and then RS_Marker (2, 3) = 0 and then RS_Marker (3, 3) = 1 and then RS_Marker (3, 0) = RS_Marker (0, 0),
+             "slide to the end: z = infinity, the north pole");
+      Check (RS_Pick_Abs (-1) = 0 and then RS_Point (1) = 1 and then RS_Pick_Abs (-2) = -1, "rs_pick_abs: -1 is infinity, -2 refused");
+      --  maps
+      RS_Set_Map (1);
+      Ignore := RS_Pick_Abs (0);
+      Check (RS_Steps = 1 and then RS_Step_Kind (1) = 2 and then RS_Point (4) = -10_000, "1/z: one flip; 0 sits on the south pole");
+      RS_Set_T (5_000);
+      Check (abs (RS_Point (4)) <= 1 and then abs (RS_Point (2) - 100) <= 1, "halfway through the flip 0 is on the equator");
+      RS_Set_T (10_000);
+      Total := RS_Frame;
+      Check (RS_Point (1) = 1 and then Layer_Count (5) = 10 * 129 and then Layer_Count (6) = 0,
+             "after 1/z the point 0 is at infinity; the shape before shows faintly");
+      RS_Set_T (10_001);
+      Check (RS_T = 10_000, "rs_set_t refuses out of range");
+      Check (RS_Set_Shift (100, 50) = 0 and then RS_Set_Shift (301, 0) = -1 and then RS_Param (0) = 100, "rs_set_shift");
+      RS_Set_Map (2);
+      Check (RS_T = 0 and then RS_Steps = 1 and then RS_Step_Kind (1) = 0, "z + a: one shift, time back to 0");
+      RS_Set_T (10_000);
+      Check (RS_Point (6) = 100 and then RS_Point (7) = 0 and then RS_Point (8) = 500 and then RS_Point (9) = -1,
+             "0 + (1 + 0.5i) shows as 1.00 + 5.00e-1 i");
+      Check (RS_Pick (RS_Marker (2, 0), RS_Marker (2, 1)) = 1 and then abs (RS_Point (13)) <= 30 and then abs (RS_Point (14)) <= 30,
+             "a tap on the shown point picks back (about) the point before the map");
+      Check (RS_Set_Turn (160, 40) = 0 and then RS_Set_Turn (20, 0) = -1 and then RS_Set_Turn (100, 181) = -1, "rs_set_turn bounds");
+      RS_Set_Map (3);
+      Check (RS_Steps = 1 and then RS_Step_Kind (1) = 1, "a z: one turn and scale");
+      Check (RS_Set_Mobius (100, 0, 100, 0, 100, 0, 100, 0) = -1 and then RS_Set_Mobius (1_001, 0, 0, 0, 0, 0, 100, 0) = -1
+             and then RS_Param (4) = 100 and then RS_Param (7) = -100, "rs_set_mobius refuses a d - b c = 0 and out of range, keeps the map");
+      RS_Set_Map (4);
+      Check (RS_Steps = 4 and then RS_Step_Kind (1) = 0 and then RS_Step_Kind (2) = 2 and then RS_Step_Kind (3) = 1
+             and then RS_Step_Kind (4) = 0, "(z - i)/(z + i): shift, flip, turn and scale, shift");
+      Ignore := RS_Pick_Abs (-1);
+      RS_Set_T (10_000);
+      Check (RS_Point (1) = 0 and then RS_Point (6) = 100 and then RS_Point (7) = 0 and then abs (RS_Point (8)) <= 1,
+             "(z - i)/(z + i) sends infinity to 1");
+      --  presets and shapes
+      Check (RS_Preset (0) = 0 and then RS_Shape = 1 and then RS_Highlight = 1 and then abs (RS_Point (4)) <= 1 and then RS_Map = 0,
+             "preset: unit circle to equator");
+      Check (RS_Preset (1) = 0 and then RS_Shape = 2 and then RS_Highlight = 3 and then RS_Point (2) = 250, "preset: line to circle");
+      Check (RS_Preset (2) = 0 and then RS_Map = 1 and then RS_Point (4) = -10_000, "preset: swap 0 and infinity starts at 0");
+      RS_Set_T (10_000);
+      Check (RS_Point (1) = 1, "... and ends at infinity");
+      Check (RS_Preset (3) = 0 and then RS_Shape = 4 and then RS_Map = 3 and then RS_Param (2) = 160 and then RS_Param (3) = 40,
+             "preset: loxodrome (spiral, a = 1.6 at 40 degrees)");
+      RS_Set_T (10_000);
+      Total := RS_Frame;
+      Check (Total < 24_576 and then Layer_Count (4) = 481 and then Layer_Count (5) = 481 and then Layer_Count (6) = 33,
+             "the loxodrome and its image fit the buffer, with the pole line");
+      Check (RS_Set_Shape (5) = -1 and then RS_Shape = 4 and then RS_Preset (4) = -1, "unknown shapes and presets refused");
+      for K in 0 .. 3 loop
+         Check (RS_Set_Shape (K) = 0 and then RS_Frame in 1_000 .. 24_575 and then RS_Curves > 0, "shape" & K'Image & " draws");
+      end loop;
+      Ignore := RS_Set_Shape (0);
+      RS_Set_Map (0);
+      RS_Pick_Clear;
+      RS_Home;
+      RS_Set_Size (390, 390);
+   end;
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");
 end Smoke;

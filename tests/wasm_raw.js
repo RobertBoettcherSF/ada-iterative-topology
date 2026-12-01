@@ -127,5 +127,34 @@ WebAssembly.instantiate(bytes, { env }).then(({ instance }) => {
     out.push(`jl last pick sum ${sum}`);
   }
   e.md_home(); e.md_set_size(390, 390);
+  e.rs_set_size(360, 300);
+  e.rs_set_mobius(150, -50, 20, 100, -30, 40, 100, 0);
+  const M = 1000000007n, mod = (a) => ((a % M) + M) % M;   // Ada's mod: never negative
+  for (let line = 0; line <= 63; line++) {
+    if (line < 60) {
+      e.rs_set_shape(Math.floor(line / 15)); e.rs_set_map(Math.floor(line / 3) % 5);
+      e.rs_set_t([0, 4321, 10000][line % 3]); e.rs_pick_abs(1234 + 977 * line);
+    } else {
+      e.rs_preset(line - 60); e.rs_set_t(6789); e.rs_rotate(1234 * (line - 59), -567); e.rs_zoom_at(16 * 100, 16 * 80, 5 * (line - 58));
+    }
+    const n = e.rs_frame();
+    let sum = 0n, point = 0n;
+    for (let i = 0; i < n; i++)
+      sum += BigInt(e.rs_vertex(i, 0)) * BigInt(i % 977 + 1) + BigInt(e.rs_vertex(i, 1)) * BigInt(i % 991 + 2) + BigInt(e.rs_vertex(i, 2));
+    for (let f = 0; f <= 14; f++) point = mod(point * 7n) + BigInt(e.rs_point(f));
+    for (let w = 0; w <= 3; w++) for (let f = 0; f <= 3; f++) point = mod(point * 7n) + BigInt(e.rs_marker(w, f));
+    out.push(`rs ${line} shape ${e.rs_shape()} map ${e.rs_map()} steps ${e.rs_steps()} t ${e.rs_t()} verts ${n} sum ${sum}` +
+      ` point ${e.rs_point(1)} ${e.rs_point(2)}e${e.rs_point(3)} h ${e.rs_point(4)} pole ${e.rs_point(5)} note ${e.rs_point(10)} check ${point}`);
+  }
+  e.rs_home(); e.rs_rotate(-4321, 1111); e.rs_set_map(4); e.rs_set_t(5555);
+  {
+    let kinds = 0n;
+    for (let y = 0; y <= 14; y++) for (let x = 0; x <= 17; x++) {
+      kinds = mod(kinds * 3n) + BigInt(e.rs_pick(16 * 20 * x + 7, 16 * 20 * y + 3));
+      kinds = mod(kinds * 11n) + BigInt(e.rs_point(13)) + 3n * BigInt(e.rs_point(14)) + 5n * BigInt(e.rs_point(11));
+    }
+    out.push(`rs picks ${kinds} view ${e.rs_view(0)} ${e.rs_view(1)} ${e.rs_view(7)}`);
+  }
+  e.rs_set_map(0); e.rs_set_shape(0); e.rs_pick_clear(); e.rs_home();
   process.stdout.write(out.join("\n") + "\n");
 });

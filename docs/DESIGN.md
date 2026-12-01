@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.5.1
+# ada-iterative-topology — design 0.6
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1 (2026-11-29/30, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 (2026-11-29 … 12-01, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -86,7 +86,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 3. Lissajous curves — landed as v0.3, see section 10c.
 4. The Collatz loop — landed as v0.4, see section 10d.
 5. The Mandelbrot set — landed as v0.5 and v0.5.1, see section 10e.
-6. Riemann sphere: plane ↔ sphere, Mandelbrot per sphere vertex, drag to rotate, zoom-out animation. v0.6.
+6. The Riemann sphere — landed as v0.6, see section 10f.
 7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
 9. Freeze, then SPARK Stone → Silver, `proof/gnatprove.out`, Robert-run pending until his FSF 15.0 run. v1.0.
@@ -377,34 +377,96 @@ pinch, wheel and trackpad are unchanged. The how-to line mentions the right butt
 right and middle drag pan without a pick, no context menu on the picture but still elsewhere,
 left click sets an orbit. No Ada change.
 
-## 11. Planned package specs (items 6–8)
+## 10f. Item 6 as landed (v0.6, Go "OK" 17:12, 2026-12-01)
+
+**Background.** Stereographic projection puts a unit sphere on the complex plane and joins each
+plane point z to the north pole N by a straight line; the line meets the sphere once more, and
+that point is z on the sphere. Points far from 0 land near N, and N itself is the single point
+∞ that closes the plane into the Riemann sphere. The projection keeps angles and sends circles
+to circles; a straight line becomes a circle through N. A Möbius map (az + b)/(cz + d) with
+ad − bc ≠ 0 is a one-to-one map of the whole sphere, ∞ included; every one is a chain of
+shifts, a·z (turn and scale) and the flip 1/z. A loxodrome is the image of a logarithmic
+spiral: it winds from S to N crossing every meridian at the same angle (Wikipedia,
+[Riemann sphere](https://en.wikipedia.org/wiki/Riemann_sphere), [Stereographic
+projection](https://en.wikipedia.org/wiki/Stereographic_projection), [Möbius
+transformation](https://en.wikipedia.org/wiki/M%C3%B6bius_transformation), [Rhumb
+line](https://en.wikipedia.org/wiki/Rhumb_line); paraphrased).
+
+**Convention.** The sphere has radius 1, its equator in the plane Z = 0 (so the unit circle is the
+equator), 0 at the south pole and N = (0, 0, 1) = ∞. z = x + iy goes to
+(2x, 2y, |z|² − 1)/(1 + |z|²); back, z = (X + iY)/(1 − Z), computed as (X + iY)(1 + Z)/(X² + Y²)
+near N so large |z| keep their digits.
+
+**Kernel** (`Riemann`, Pure, no heap, binary64 with + − × ÷ only). `Complex` with Smith's division;
+`Ext` (a complex number or ∞, `Far` = 10¹⁵⁰); `To_Sphere`, `To_Plane`, `Pole_Distance`; `Mobius`
+with `Det`, `Is_Map`, `Apply` (∞ ↦ a/c, −d/c ↦ ∞), `Compose`, `Inverse`. `Chain_Of` splits a map
+into at most four `Step`s: c = 0 gives turn-and-scale a/d then shift b/d, else shift d/c, flip,
+turn-and-scale −det/c², shift a/c (identity steps dropped). `Partial (S, T, P)` moves a point a
+fraction T of one step: a shift by T·a, a turn-and-scale by |a|ᵀ e^(iT arg a), and the flip as
+the SU(2) matrix [[cos h, i sin h], [i sin h, cos h]] with h = Tπ/2, a true rotation of the
+sphere about the real axis that is exactly 1/z at T = 1. `Matrix_At` composes them, so the shape
+moves smoothly from before to after. `Real_Math` gained `Exp` (Cody–Waite and a Taylor series),
+`Ln` (2 atanh), `Arctan2`, `Pi` and `Half_Pi`, each with a contract.
+
+**Tests** (native, contracts on, 363 checks in all): `Exp`, `Ln` and `Arctan2` against known
+values and each other; 0 ↦ S, 1 and i ↦ the equator, ∞ ↦ N; the unit circle lands on the equator;
+round trips plane → sphere → plane; far points close in on N as 2/√(1 + |z|²); the line Re z = 1.5
+becomes a circle through N and a circle stays a circle; 1/z swaps 0 and ∞ and is the half turn
+(X, Y, Z) ↦ (X, −Y, −Z); (z − i)/(z + i) sends the real line onto the unit circle; ad − bc = 0 is
+not a map; every chain starts at the identity, ends exactly on its map, and each moment of the
+flip is a rigid turn of the sphere; turn-and-scale halfway values; the page interface
+(`Host_API.Sphere`): defaults, the drawing buffer and hidden lines, rotate, zoom and pan, picks on
+plane and sphere, the slide to ∞, refusals, every map and preset. Native and wasm print the same
+64 frames (4 shapes × 5 maps × 3 times and the 4 presets mid-way) and an 18 × 15 grid of picks
+(`tests/determinism.sh`, now 275 lines). `it riemann` prints the projection table, the 1/z half
+turn and the chain of (z − i)/(z + i) with their largest errors.
+
+**Interface** (ABI 8, child package `Host_API.Sphere`, reset by `it_init`). `rs_set_size`,
+`rs_view`, `rs_home`, `rs_rotate` (centidegrees), `rs_pan`, `rs_zoom_at` (1/16 px); `rs_set_shape`
+(grid, circles, lines, picture, spiral), `rs_set_map` (none, 1/z, z + a, a·z, Möbius),
+`rs_set_shift`, `rs_set_turn`, `rs_set_mobius` (hundredths; −1 and state kept when refused),
+`rs_param`, `rs_steps`, `rs_step_kind`, `rs_set_t` (0 … 10,000); `rs_preset`; `rs_pick` (plane
+within |x|, |y| ≤ 10, or sphere), `rs_pick_slide` (along the meridian, 10,000 = ∞),
+`rs_pick_abs`, `rs_pick_clear`, `rs_point` (∞ flag, |z|, height, distance to N, Re, Im as
+3-digit mantissa and exponent, the note), `rs_marker`; `rs_frame` fills a vertex buffer (x, y in
+1/16 px, flags: new line, hidden, layer, curve) that the page strokes. Ada projects, clips the
+plane to |x|, |y| ≤ 2.5 and decides what the sphere hides.
+
+**Page** `docs/riemann/`: a parallel view of the ball over the plane, drawn as thick bright lines
+(×1.5 on phones), with the shape on the plane, its image on the sphere and a faint ghost of the
+shape before the map. Drag turns the sphere, pinch or the wheel zooms at the fingers, right or
+middle mouse drag moves the view (no context menu on the picture); arrows, + − 0 keys. A tap on
+the plane or the sphere picks a point and draws its line from N; a slider and a |z| box
+(0 … 10⁶ or ∞) move it along its meridian; "Send to ∞" climbs it to N while the readout grows and
+ends at "z = ∞, the north pole". Shapes: grid, circles, lines, picture, spiral. Maps: 1/z, z + a
+(Re, Im sliders and boxes, −3 … 3 in steps of 0.1), a·z (|a| 0.25 … 4 in 0.05, arg in 5°), and
+Möbius from four typed complex numbers (two decimals, ±10; ad − bc = 0 refused with a note);
+each plays step by step ("Step 2 of 4: flip …"), with a time slider and box. Presets: unit circle
+→ equator, line → circle, swap 0 and ∞, loxodrome. Sound only after "Tap for sound": one sine
+voice, peak 0.008, its pitch following the point's height (G3 … G5) and gliding as it moves.
+Reduced motion jumps to the end of maps and of the climb to ∞. Debug button and F9 report the
+settings; four languages.
+
+**Deviations from the plan.** The view is a parallel projection, not perspective. Picks on the
+plane stop at |x|, |y| ≤ 10 (beyond that the slider and box reach up to 10⁶ and ∞); the plane is
+drawn to ±2.5. The Mandelbrot-on-the-sphere idea of the first plan was not part of the agreed
+v0.6 plan.
+
+## 11. Planned package specs (items 7–8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Real_Math; use Real_Math;
-package Stereographic is
-   type Plane_Point is record X, Y : Real; end record;
-   type Sphere_Point is record X, Y, Z : Real; end record;   -- unit sphere, north pole (0,0,1) = infinity
-   function To_Sphere (P : Plane_Point) return Sphere_Point
-     with Post => abs (To_Sphere'Result.X**2 + To_Sphere'Result.Y**2 + To_Sphere'Result.Z**2 - 1.0) < 1.0E-12
-                  and To_Sphere'Result.Z < 1.0;
-   function To_Plane (S : Sphere_Point) return Plane_Point with Pre => S.Z < 1.0 - 1.0E-12;
-   function Is_North_Pole (S : Sphere_Point) return Boolean;
-   type Rotation is record Yaw, Pitch : Real; end record;
-   procedure Project_To_Screen (S : Sphere_Point; R : Rotation; Scale : Real; Px, Py : out Integer; Visible : out Boolean);
-end Stereographic;
-
-with Real_Math; use Real_Math; with Stereographic;
+with Real_Math; use Real_Math; with Riemann;
 package Hopf_Fibration is
    type Quaternion is record W, X, Y, Z : Real; end record;
    function Norm2 (Q : Quaternion) return Real is (Q.W**2 + Q.X**2 + Q.Y**2 + Q.Z**2);
    function "*" (A, B : Quaternion) return Quaternion;
-   function Hopf_Map (Q : Quaternion) return Stereographic.Sphere_Point          -- S^3 -> S^2
+   function Hopf_Map (Q : Quaternion) return Riemann.Vec3          -- S^3 -> S^2
      with Pre => abs (Norm2 (Q) - 1.0) < 1.0E-9;
    Fibre_Points : constant := 256;
    type Fibre is array (0 .. Fibre_Points - 1) of Quaternion;
-   procedure Fibre_Over (Base : Stereographic.Sphere_Point; F : out Fibre)
+   procedure Fibre_Over (Base : Riemann.Vec3; F : out Fibre)
      with Post => (for all I in F'Range => abs (Norm2 (F (I)) - 1.0) < 1.0E-9);
    type Plane_4D is (WX, WY, WZ, XY, XZ, YZ);
    function Rotate (Q : Quaternion; P : Plane_4D; Angle : Real) return Quaternion

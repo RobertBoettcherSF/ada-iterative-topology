@@ -10,6 +10,7 @@ with Mandelbrot;
 with System.Storage_Elements;
 with Real_Math;          use Real_Math;
 
+with Host_API.Sphere;
 package body Host_API is
 
    type Page_State is record
@@ -87,7 +88,7 @@ package body Host_API is
 
    procedure Md_Pick_Update;   --  orbit and loop of the picked point
 
-   function ABI_Version return Integer is (7);
+   function ABI_Version return Integer is (8);
    function Version_Major return Integer is (Iterative_Topology.Version_Major);
    function Version_Minor return Integer is (Iterative_Topology.Version_Minor);
    function Version_Patch return Integer is (Iterative_Topology.Version_Patch);
@@ -114,6 +115,7 @@ package body Host_API is
       Collatz.Trace (27, Cz);
       Md := (others => <>);
       Md_Pick_Update;
+      Host_API.Sphere.Reset;
       Ready := True;
    end Init;
 

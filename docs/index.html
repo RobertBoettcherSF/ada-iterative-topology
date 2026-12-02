@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<meta name="stamp" content="v0.6.1 b20261201-1919 df32e2f">
+<meta name="stamp" content="v0.7 b20261202-2053 f50e065">
 <meta name="description" content="The mathematical arc of The Point at Infinity, step by step, in Plain Ada and WebAssembly.">
 <title>ada-iterative-topology — The Point at Infinity in Plain Ada</title>
 <style>
@@ -96,6 +96,9 @@ code, .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
       <li><a href="https://en.wikipedia.org/wiki/Rhumb_line">Rhumb line (loxodrome)</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Projectively_extended_real_line">Projectively extended real line</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Hopf_fibration">Hopf fibration</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/3-sphere">3-sphere</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Clifford_torus">Clifford torus</a></li>
+      <li><a href="https://en.wikipedia.org/wiki/Linking_number">Linking number</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Penrose_diagram">Penrose diagram</a></li>
       <li><a href="https://en.wikipedia.org/wiki/Conformal_cyclic_cosmology">Conformal cyclic cosmology</a></li>
     </ul>
@@ -130,7 +133,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s4: "Collatz|27 climbs to 9,232 before falling into 4 → 2 → 1.",
     s5: "Mandelbrot|Zoom into the set to where 64-bit numbers end; tap a point to see and hear its orbit and its Julia set.",
     s6: "Riemann sphere|The plane wrapped onto a ball, infinity at the north pole; turn it, tap a point, send it to ∞ and watch Möbius maps move the whole sphere.",
-    s7: "Hopf fibration|Circles of the 3-sphere, turned through four dimensions.",
+    s7: "Hopf fibration|Every point of a sphere is a circle of the 3-sphere: tap to draw them, watch a latitude become a torus, play the flow and see that any two rings are linked.",
     s8: "Physics toys|Penrose diagram and conformal cyclic cosmology; double slit and delayed choice.",
     refsTitle: "Background reading (Wikipedia)", refsNote: "Paraphrased in our pages, never copied.",
     credit: "Inspired by the Manim video “The Point at Infinity”. Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
@@ -145,7 +148,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s4: "Collatz|27 steigt bis 9.232, bevor es in 4 → 2 → 1 fällt.",
     s5: "Mandelbrot|In die Menge zoomen bis an die Grenze der 64-Bit-Zahlen; einen Punkt antippen: seinen Orbit sehen und hören, dazu seine Julia-Menge.",
     s6: "Riemannsche Zahlenkugel|Die Ebene auf eine Kugel gewickelt, unendlich am Nordpol; drehen, einen Punkt antippen, ihn nach ∞ schicken und Möbius-Abbildungen die ganze Kugel bewegen sehen.",
-    s7: "Hopf-Faserung|Kreise der 3-Sphäre, durch vier Dimensionen gedreht.",
+    s7: "Hopf-Faserung|Jeder Punkt einer Kugel ist ein Kreis der 3-Sphäre: antippen, um sie zu zeichnen, einen Breitenkreis zum Torus werden sehen, den Fluss abspielen und erleben, dass je zwei Ringe verschlungen sind.",
     s8: "Physik-Spielzeuge|Penrose-Diagramm und konforme zyklische Kosmologie; Doppelspalt und verzögerte Wahl.",
     refsTitle: "Zum Weiterlesen (Wikipedia)", refsNote: "Auf unseren Seiten sinngemäß wiedergegeben, nie kopiert.",
     credit: "Angeregt durch das Manim-Video „The Point at Infinity“. Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
@@ -160,7 +163,7 @@ const PAGE = { id: "hub", path: "", strings: {
     s4: "Collatz|27 sube hasta 9.232 antes de caer en 4 → 2 → 1.",
     s5: "Mandelbrot|Acércate al conjunto hasta el límite de los números de 64 bits; toca un punto para ver y oír su órbita y su conjunto de Julia.",
     s6: "Esfera de Riemann|El plano envuelto en una bola, el infinito en el polo norte; gírala, toca un punto, envíalo a ∞ y mira cómo las transformaciones de Möbius mueven toda la esfera.",
-    s7: "Fibración de Hopf|Círculos de la 3-esfera, girados a través de cuatro dimensiones.",
+    s7: "Fibración de Hopf|Cada punto de una esfera es un círculo de la 3-esfera: tócalos para dibujarlos, mira cómo un paralelo se vuelve un toro, reproduce el flujo y comprueba que dos anillos cualesquiera están enlazados.",
     s8: "Juguetes de física|Diagrama de Penrose y cosmología cíclica conforme; doble rendija y elección retardada.",
     refsTitle: "Lecturas de fondo (Wikipedia)", refsNote: "Parafraseadas en nuestras páginas, nunca copiadas.",
     credit: "Inspirado en el vídeo de Manim «The Point at Infinity». Escrito por un bot de programación con IA (Grok Bot) para Robert Boettcher; licencia MIT.",
@@ -175,13 +178,13 @@ const PAGE = { id: "hub", path: "", strings: {
     s4: "Collatz|27 monte jusqu’à 9 232 avant de tomber dans 4 → 2 → 1.",
     s5: "Mandelbrot|Zoomez dans l’ensemble jusqu’à la limite des nombres 64 bits ; touchez un point pour voir et entendre son orbite et son ensemble de Julia.",
     s6: "Sphère de Riemann|Le plan enroulé sur une boule, l’infini au pôle nord ; tournez-la, touchez un point, envoyez-le à ∞ et regardez les transformations de Möbius déplacer toute la sphère.",
-    s7: "Fibration de Hopf|Cercles de la 3-sphère, tournés à travers quatre dimensions.",
+    s7: "Fibration de Hopf|Chaque point d’une sphère est un cercle de la 3-sphère : touchez pour les tracer, voyez un parallèle devenir un tore, lancez le flot et constatez que deux anneaux quelconques sont enlacés.",
     s8: "Jouets de physique|Diagramme de Penrose et cosmologie cyclique conforme ; fentes de Young et choix retardé.",
     refsTitle: "Pour aller plus loin (Wikipédia)", refsNote: "Paraphrasé dans nos pages, jamais copié.",
     credit: "Inspiré par la vidéo Manim « The Point at Infinity ». Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
   },
 }, onLang() {
-  const PAGES = ["pi/", "epicycles/", "lissajous/", "collatz/", "mandelbrot/", "riemann/"];
+  const PAGES = ["pi/", "epicycles/", "lissajous/", "collatz/", "mandelbrot/", "riemann/", "hopf/"];
   const ol = document.getElementById("steps");
   ol.innerHTML = "";
   STEP_KEYS.forEach((k, i) => {

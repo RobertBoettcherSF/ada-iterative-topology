@@ -1,6 +1,7 @@
 with Ada.Text_IO; use Ada.Text_IO;
 with Host_API;    use Host_API;
 with Host_API.Sphere; use Host_API.Sphere;
+with Host_API.Hopf;   use Host_API.Hopf;
 
 package body Raw_Report is
 
@@ -324,6 +325,88 @@ package body Raw_Report is
       Ignore := RS_Set_Shape (0);
       RS_Pick_Clear;
       RS_Home;
+      --  Hopf fibration (v0.7): every preset at three turns and three flow times; base taps; views.
+      HF_Set_Size (360, 300);
+      HF_Base_Size (150);
+      for Line_No in 0 .. 44 loop
+         declare
+            Turn  : constant Integer := (case Line_No / 3 mod 3 is when 0 => 0, when 1 => 45, when others => 170);
+            T     : constant Integer := (case Line_No mod 3 is when 0 => 0, when 1 => 3_333, when others => 10_000);
+            Sum, Base_Sum, Point : Long_Long_Integer := 0;
+            N, NB : Integer;
+         begin
+            Ignore := HF_Preset (Line_No / 9);
+            Ignore := HF_Set_Turn (Turn);
+            HF_Set_T (T);
+            N := HF_Frame;
+            for I in 0 .. N - 1 loop
+               Sum := Sum + Long_Long_Integer (HF_Vertex (I, 0)) * Long_Long_Integer (I mod 977 + 1)
+                          + Long_Long_Integer (HF_Vertex (I, 1)) * Long_Long_Integer (I mod 991 + 2)
+                          + Long_Long_Integer (HF_Vertex (I, 2));
+            end loop;
+            NB := HF_Base_Frame;
+            for I in 0 .. NB - 1 loop
+               Base_Sum := Base_Sum + Long_Long_Integer (HF_Base_Vertex (I, 0)) * Long_Long_Integer (I mod 977 + 1)
+                                    + Long_Long_Integer (HF_Base_Vertex (I, 1)) * Long_Long_Integer (I mod 991 + 2)
+                                    + Long_Long_Integer (HF_Base_Vertex (I, 2));
+            end loop;
+            for I in 0 .. HF_Count - 1 loop
+               for F in 0 .. 10 loop
+                  Point := Point * 7 mod 1_000_000_007 + Long_Long_Integer (HF_Point (I, F));
+               end loop;
+            end loop;
+            Put_Line ("hf " & Img (Line_No) & " preset " & Img (HF_Last_Preset) & " rings " & Img (HF_Count)
+                      & " turn " & Img (HF_Turn) & " t " & Img (HF_T) & " verts " & Img (N) & " sum " & LImg (Sum)
+                      & " base " & Img (NB) & " " & LImg (Base_Sum) & " points " & LImg (Point)
+                      & " lk " & Img (HF_Linking) & " links " & Img (HF_All_Links (0)) & " " & Img (HF_All_Links (1))
+                      & " " & Img (HF_All_Links (2)));
+         end;
+      end loop;
+      Ignore := HF_Set_Turn (0);
+      HF_Set_T (0);
+      HF_Clear;
+      HF_Base_Rotate (-1_234, 2_345);
+      declare
+         Taps : Long_Long_Integer := 0;
+      begin
+         for Y in 0 .. 9 loop
+            for X in 0 .. 9 loop
+               Taps := Taps * 3 mod 1_000_000_007 + Long_Long_Integer (HF_Add (16 * 15 * X + 11, 16 * 15 * Y + 5) + 2);
+            end loop;
+         end loop;
+         Ignore := HF_Set_Turn (77);
+         for I in 0 .. HF_Count - 1 loop
+            for F in 0 .. 10 loop
+               Taps := Taps * 7 mod 1_000_000_007 + Long_Long_Integer (HF_Point (I, F));
+            end loop;
+         end loop;
+         Ignore := HF_Move (3, 16 * 70, 16 * 40);
+         Ignore := HF_Set_Pair (3, 9);
+         Put_Line ("hf taps " & Img (HF_Count) & " " & LImg (Taps) & " hit " & Img (HF_Hit (16 * 70, 16 * 40, 64))
+                   & " lk " & Img (HF_Linking) & " links " & Img (HF_All_Links (0)) & " " & Img (HF_All_Links (1))
+                   & " " & Img (HF_All_Links (2)));
+      end;
+      HF_Rotate (4_321, -1_111);
+      HF_Zoom_At (16 * 100, 16 * 80, 23);
+      HF_Pan (-333, 444);
+      declare
+         Sum : Long_Long_Integer := 0;
+         N   : constant Integer := HF_Frame;
+      begin
+         for I in 0 .. N - 1 loop
+            Sum := Sum + Long_Long_Integer (HF_Vertex (I, 0)) * Long_Long_Integer (I mod 977 + 1)
+                       + Long_Long_Integer (HF_Vertex (I, 1)) * Long_Long_Integer (I mod 991 + 2)
+                       + Long_Long_Integer (HF_Vertex (I, 2));
+         end loop;
+         Put_Line ("hf view " & Img (HF_View (0)) & " " & Img (HF_View (1)) & " " & Img (HF_View (2)) & " "
+                   & Img (HF_View (5)) & " " & Img (HF_View (6)) & " " & Img (HF_View (7))
+                   & " verts " & Img (N) & " sum " & LImg (Sum));
+      end;
+      Ignore := HF_Set_Turn (0);
+      HF_Home;
+      HF_Set_Size (390, 390);
+      HF_Base_Size (160);
+      Ignore := HF_Preset (0);
    end Print;
 
 end Raw_Report;

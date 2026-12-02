@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.6.1
+# ada-iterative-topology — design 0.7
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 and v0.6.1 (2026-11-29 … 12-01, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 and v0.6.1, item 7 as v0.7 (2026-11-29 … 12-02, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -87,7 +87,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 4. The Collatz loop — landed as v0.4, see section 10d.
 5. The Mandelbrot set — landed as v0.5 and v0.5.1, see section 10e.
 6. The Riemann sphere — landed as v0.6 and v0.6.1, see section 10f.
-7. Hopf fibration: quaternions, fibres over base circles, 4D rotation, S³ → R³ → screen. v0.7.
+7. The Hopf fibration — landed as v0.7, see section 10g.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
 9. Freeze, then SPARK Stone → Silver, `proof/gnatprove.out`, Robert-run pending until his FSF 15.0 run. v1.0.
 
@@ -463,28 +463,87 @@ default, about 1.65 s each way and 0.6 s holds, the slider and box pause, Play r
 stops at the end, the loxodrome preset loops, reduced motion jumps without looping. No Ada change
 beyond the version.
 
-## 11. Planned package specs (items 7–8)
+## 10g. Item 7 as landed (v0.7, Go "OK" 20:27, 2026-12-02)
+
+**Background.** Write a point of the 3-sphere S³ as two complex numbers (z₁, z₂) with
+|z₁|² + |z₂|² = 1. The Hopf map (z₁, z₂) ↦ (2 z₁ z̄₂, |z₁|² − |z₂|²) lands on the unit sphere S²,
+and multiplying both numbers by e^(it) does not move the image, so the points over one point of S²
+form a great circle of S³, its fibre. Fibres over a latitude fill a torus; over the equator it is
+the Clifford torus |z₁|² = |z₂|² = ½. Stereographic projection from a point of S³ into space keeps
+circles circles, except the fibre through the pole, which becomes a straight line. Any two fibres
+are linked once: their linking number, the signed count of how often one passes through a surface
+bounded by the other, is 1 (Wikipedia, [Hopf fibration](https://en.wikipedia.org/wiki/Hopf_fibration),
+[3-sphere](https://en.wikipedia.org/wiki/3-sphere), [Clifford torus](https://en.wikipedia.org/wiki/Clifford_torus),
+[Linking number](https://en.wikipedia.org/wiki/Linking_number); paraphrased).
+
+**Convention.** (z₁, z₂) = (W + iX, Y + iZ); Hopf_Map = (2(WY + XZ), 2(XY − WZ), W² + X² − Y² − Z²).
+The fibre over P = (x, y, z) is, for z ≥ 0, z₁ = R e^(it), z₂ = (x − iy)/(2R) e^(it) with
+R = √((1 + z)/2), and for z < 0, z₂ = R e^(it), z₁ = (x + iy)/(2R) e^(it) with R = √((1 − z)/2), so
+no division comes near zero. "Turn S³" turns (W, Y) by an angle before the projection
+(X, Y, Z)/(1 − W) from (1, 0, 0, 0); at turn 0 the north pole's fibre is the x axis. The flow
+turns the base points about the base sphere's x axis by up to 180°.
+
+**Kernel** (`Hopf`, Pure, no heap, binary64 with + − × ÷ only, uses `Riemann.Vec3`). `Quaternion`,
+`Norm2`, vector operations, `On_S2`, `On_S3`, `From_Lat_Lon`, `Hopf_Map`, `Fibre_Point`, `Turn_WY`,
+`Turn_X`, `Project` (a `Point3` that is either a point or infinity, `Far3` = 10¹²), `Ring_Point`
+(fibre, turn, projection), `Pole_Reach` (how near a ring comes to infinity, exact from two
+samples), and the linking number: `Disc_Linking` takes the circle of one ring through three exact
+points (t = 0, 2π/3, 4π/3), samples the other at 720 points and counts signed crossings of the
+flat disc it spans; `Linking (P, Q, Turn)` uses the ring that stays farther from infinity as the
+disc and reports `Too_Close` (−98) when the base points are within 0.035. Every subprogram has a
+contract (points on S² or S³, ranges of angles).
+
+**Tests** (native, contracts on, 412 checks in all): every fibre lies on S³ and maps back to its
+base point (largest miss below 10⁻¹⁴); fibres over a latitude lie on |z₁|² = (1 + z)/2 and those
+over the equator on the Clifford torus; the north pole's fibre projects to the x axis through
+infinity and the south pole's to the unit circle of the yz plane; turning S³ moves which fibre
+runs through infinity; 400 random pairs at five turns all link once; circles side by side give 0,
+a circle through the disc ±1, reversed 1 ↔ −1; the page interface (`Host_API.Hopf`): defaults,
+views, frame layout and depth bands, every preset, latitude and turn refusals, the flow, adding,
+hitting and moving points on the base sphere, 64 points at most, pairs, rotate, zoom, pan and
+home. Native and wasm print the same 47 hf lines (5 presets × 3 turns × 3 flow times, a tap grid
+on the base sphere and a turned, zoomed, panned view; `tests/determinism.sh`, now 322 lines).
+`it hopf` prints the largest misses of the map, the tori, the line and the circle, and the linking
+numbers of 300 random pairs.
+
+**Interface** (ABI 9, child package `Host_API.Hopf`, reset by `it_init`). Views: `hf_set_size`,
+`hf_view`, `hf_home`, `hf_rotate`, `hf_pan`, `hf_zoom_at`; `hf_base_size`, `hf_base_view`,
+`hf_base_rotate`. Points: `hf_max` (64), `hf_count`, `hf_add` (a tap on the base sphere; −1 off
+it, −2 full), `hf_add_ll`, `hf_hit`, `hf_move`, `hf_clear`, `hf_point` (shown position, hue,
+latitude, longitude, base-view position, hidden, note, pole reach). Settings: `hf_presets`,
+`hf_preset`, `hf_last_preset`, `hf_set_latitude` (multiples of 5° within ±85°, 1 … 48 rings),
+`hf_latitude`, `hf_per_latitude`, `hf_set_turn` (0 … 359°), `hf_turn`, `hf_set_t`, `hf_t`.
+Linking: `hf_set_pair`, `hf_pair`, `hf_linking` (−99 no pair, −98 too close), `hf_all_links`
+(every pair among the first 16 rings). Drawing: `hf_frame`/`hf_buffer`/`hf_vertex` (x, y in
+1/16 px; flags: new line, depth band 0 … 3, layer, ring) and `hf_base_frame`/`hf_base_buffer`/
+`hf_base_vertex` (new line, hidden, layer: wire, equator, latitude guide). Rings are drawn with 160
+segments and broken where they leave for infinity (beyond 30 units).
+
+**Page** `docs/hopf/`: the projected S³ fills the picture with a small base sphere S² in the
+bottom-left corner. A tap on the small sphere adds a point and its ring, in a colour from the
+point's longitude, lighter toward the north; dragging a point moves it and its ring live; dragging
+elsewhere turns the small sphere. On the big view, drag turns, pinch or the wheel zooms, right or
+middle drag moves it (no context menu on the pictures), and a tap on a ring picks it for the
+"Linked?" readout, which shows the linking number computed in Ada for ring A and ring B (number
+boxes, too) and how many of all pairs among the first 16 rings link once. Rings farther back are
+drawn fainter; all are thick and bright (×1.5 on phones), the chosen pair thicker still. Presets:
+latitude → torus, nested tori, great circle → Clifford torus, random points (all linked), north
+pole → a line. Sliders with number boxes: latitude (−85 … 85 in 5°), rings (1 … 48), turn S³
+(0 … 355 in 5°), flow (0 … 100 %). The flow has Play and the same Loop as Riemann v0.6.1: forward
+1.65 s, hold 0.6 s, back, repeat; the slider or the box pauses it, Play goes on. Reduced motion:
+no loop, Play jumps between start and end. Sound only after "Tap for sound": one sine voice,
+peak 0.008, following the height of the point placed, moved or flowing. Debug and F9 report the
+settings; four languages.
+
+**Known limits.** A parallel view of the projected space, not perspective. Ring parts beyond 30
+units are not drawn, so far out, zoomed out, rings show gaps. "All pairs" covers the first 16 rings
+(120 pairs); two base points closer than 0.035 report "too close to tell". 64 rings at most.
+
+## 11. Planned package specs (item 8)
 
 Sketches only; each is refined in its item's plan.
 
 ```ada
-with Real_Math; use Real_Math; with Riemann;
-package Hopf_Fibration is
-   type Quaternion is record W, X, Y, Z : Real; end record;
-   function Norm2 (Q : Quaternion) return Real is (Q.W**2 + Q.X**2 + Q.Y**2 + Q.Z**2);
-   function "*" (A, B : Quaternion) return Quaternion;
-   function Hopf_Map (Q : Quaternion) return Riemann.Vec3          -- S^3 -> S^2
-     with Pre => abs (Norm2 (Q) - 1.0) < 1.0E-9;
-   Fibre_Points : constant := 256;
-   type Fibre is array (0 .. Fibre_Points - 1) of Quaternion;
-   procedure Fibre_Over (Base : Riemann.Vec3; F : out Fibre)
-     with Post => (for all I in F'Range => abs (Norm2 (F (I)) - 1.0) < 1.0E-9);
-   type Plane_4D is (WX, WY, WZ, XY, XZ, YZ);
-   function Rotate (Q : Quaternion; P : Plane_4D; Angle : Real) return Quaternion
-     with Post => abs (Norm2 (Rotate'Result) - Norm2 (Q)) < 1.0E-9;
-   procedure To_R3 (Q : Quaternion; X, Y, Z : out Real) with Pre => Q.W < 1.0 - 1.0E-12;  -- stereographic S^3 -> R^3
-end Hopf_Fibration;
-
 -- item 8 (kept, Robert 2026-11-29): Conformal_Toys: Penrose_Coordinates (T, R) -> (U, V) via Atan; Double_Slit_Intensity
 -- (Y, Slit_Gap, Wavelength, Which_Path : Boolean) return Real range 0.0 .. 4.0.
 

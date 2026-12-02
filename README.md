@@ -10,7 +10,8 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
   step 3: https://robertboettchersf.github.io/ada-iterative-topology/lissajous/ ·
   step 4: https://robertboettchersf.github.io/ada-iterative-topology/collatz/ ·
   step 5: https://robertboettchersf.github.io/ada-iterative-topology/mandelbrot/ ·
-  step 6: https://robertboettchersf.github.io/ada-iterative-topology/riemann/
+  step 6: https://robertboettchersf.github.io/ada-iterative-topology/riemann/ ·
+  step 7: https://robertboettchersf.github.io/ada-iterative-topology/hopf/
 - Design and roadmap: [docs/DESIGN.md](docs/DESIGN.md) · web-safe checklist: [docs/WEB_SAFE.md](docs/WEB_SAFE.md)
 
 | Step | Page | Status |
@@ -21,7 +22,8 @@ touchable experiment per step, with the maths in **Plain Ada** compiled to WebAs
 | 4 The Collatz loop (any start up to 999,999,999,999,999: path, peak, record; coral and steps of 1 … N) | `docs/collatz/` | v0.4 |
 | 5 The Mandelbrot set (zoom and pan, Seahorse and Elephant Valley, a mini-brot; tap for the orbit and its tune; the Julia set of that point; with a mouse, hold the right button to drag) | `docs/mandelbrot/` | v0.5.1 |
 | 6 The Riemann sphere (the plane on a ball, ∞ at the north pole: turn it, tap a point and its line from the pole, send it to ∞; 1/z, z + a, a·z and typed Möbius maps animated step by step, looping forward and back; loxodrome) | `docs/riemann/` | v0.6.1 |
-| 7 Hopf fibration · 8 physics toys | one page each | planned |
+| 7 The Hopf fibration (every point of a sphere is a circle of S³: tap a small sphere to draw the rings, a latitude makes a torus, the equator the Clifford torus, the north pole a line through infinity; a flow that loops; Linked? computes the linking number in Ada) | `docs/hopf/` | v0.7 |
+| 8 physics toys | one page | planned |
 
 ## Commands
 
@@ -74,6 +76,14 @@ mini-brot, 1, i, …), when they escape or which loop they settle into.
 Prints where 0, 1, i, 2, 10, 100, 10⁶ and ∞ land on the sphere and how far from the north pole,
 checks that 1/z is a half turn of the sphere, and lists the animation steps of (z − i)/(z + i).
 
+```
+./bin/it hopf
+```
+
+Checks that every fibre maps back to its point, that fibres over a latitude lie on a torus (the
+Clifford torus over the equator), that the north pole's fibre is a line through infinity, and that
+300 random pairs of fibres all have linking number 1.
+
 Optional, wherever AdaWebPack is installed under `~/toolchains/adawebpack-24`
 (never downloaded by these scripts):
 
@@ -85,10 +95,10 @@ python3 tools/smoke_web.py
 
 `build.sh` writes `docs/index.html`, `docs/pi/index.html`, `docs/epicycles/index.html`,
 `docs/lissajous/index.html`, `docs/collatz/index.html`, `docs/mandelbrot/index.html`,
-`docs/riemann/index.html` and a
+`docs/riemann/index.html`, `docs/hopf/index.html` and a
 `version.txt` beside each.
 `determinism.sh` checks that the native and WebAssembly builds print identical numbers.
-`smoke_web.py` drives all seven pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
+`smoke_web.py` drives all eight pages in Chromium, Firefox and WebKit at 390 px and 320 px phone
 sizes (touch: drag, pinch, double tap) and at 1280 px.
 
 If the Ada compiler has another name: `make test ADA_DRIVER=gcc-12`.
@@ -109,8 +119,10 @@ src/core/   Plain Ada core, web-safe (no heap, tasking, exceptions or I/O)
             collatz.*               64-bit rule with overflow guard, paths, records (step 4)
             mandelbrot.*            escape time, orbits, loops, notes, zoom steps (step 5)
             riemann.*               stereographic projection, Moebius maps and their animation steps (step 6)
+            hopf.*                  Hopf map, fibres, projection of S3, linking numbers (step 7)
             host_api.*              integer-only WebAssembly exports (it_*, pp_*, ep_*, li_*, cz_*, md_*, jl_*);
             host_api-sphere.*       the Riemann sphere page's state and exports (rs_*)
+            host_api-hopf.*         the Hopf fibration page's state and exports (hf_*)
 src/cli/    it_cli.adb, raw_report.*  native runner (Text_IO allowed)
 tests/      smoke.adb, tests.gpr, determinism.sh, wasm_raw.js, check_version.sh
 web/        page templates and the shared shell (languages, sound, Debug/F9 report)

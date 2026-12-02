@@ -17,7 +17,7 @@ slider change the level, the whole circle stays centred under drag and pinch,
 (stride 1); F9 and the Debug button download a light report (D-009) with
 stamp, settings, fps and errors; the wasm also loads when served as
 application/wasm and as application/octet-stream; reduced motion loads.
-Later items add their own sections (epicycles … riemann), each reached from
+Later items add their own sections (epicycles … hopf), each reached from
 its hub link, with gestures, sound, number boxes, report and screenshots.
 """
 import functools
@@ -920,6 +920,295 @@ def riemann(page, tag, phone, browser_name, w):
     page.locator(".flag[data-lang=en-GB]").click()
 
 
+BASE_JS = """([kind, pts]) => {
+  // Synthetic touch pointers on the small base sphere: pts = [[id, x, y], ...] in CSS px.
+  const el = document.getElementById('base'), r = el.getBoundingClientRect();
+  for (const [id, x, y] of pts)
+    el.dispatchEvent(new PointerEvent(kind, { pointerId: id, pointerType: 'touch', isPrimary: id === 1,
+      clientX: r.left + x, clientY: r.top + y, bubbles: true, cancelable: true }));
+}"""
+
+
+def base_touch(page, kind, pts):
+    page.evaluate(BASE_JS, [kind, pts])
+
+
+def hopf(page, tag, phone, browser_name, w):
+    """Item 7 (v0.7): reached from the hub's seventh Open link."""
+    page.goto(page.url.split("/docs/")[0] + "/docs/index.html")
+    page.wait_for_selector("#steps li")
+    page.locator("a.go").nth(6).click()
+    page.wait_for_function("window.HF && HF.ready && HF.draws > 0", timeout=15000)
+    tag = tag + " hf"
+    e = "HF.e."
+
+    def ev(js):
+        return page.evaluate(js)
+
+    def wait(what, ms=15000):
+        try:
+            page.wait_for_function(what, timeout=ms)
+            return True
+        except Exception:
+            return False
+
+    def played():
+        return wait("!HF.anim && HF.e.hf_t() === 10000")
+
+    def slide(el_id, v):
+        ev(f"() => {{ const el = document.getElementById('{el_id}'); el.value = {v}; el.dispatchEvent(new Event('input', {{ bubbles: true }})); }}")
+
+    def box(el_id, text):
+        b = page.locator("#" + el_id)
+        b.fill(text)
+        b.press("Enter")
+
+    check(page.url.endswith("/docs/hopf/"), tag + ": hub links to hopf/")
+    sz = ev("() => { const r = cv.getBoundingClientRect(), q = bc.getBoundingClientRect(); return [r.width * HF.rs, cv.width, r.height * HF.rs, cv.height, q.width * HF.rs, bc.width, q.height * HF.rs, bc.height]; }")
+    check(all(abs(sz[i] - sz[i + 1]) < 1.5 for i in (0, 2, 4, 6)), tag + ": pictures not stretched " + json.dumps(sz))
+    common(page, tag)
+    check(ev("document.querySelector('header.bar').getBoundingClientRect().height") >= 44, tag + ": the page header is not squashed by page styles")
+    lay = ev("HF.layers")
+    check(ev(e + "hf_count()") == 16 and lay.get("1", 0) >= 16 * 160 and lay.get("0", 0) > 0 and ev("HF.bverts") > 600,
+          tag + ": 16 rings round latitude 30, the faint unit sphere and the base sphere drawn " + json.dumps(lay))
+    check("Yes" in page.locator("#linked").inner_text() and "120 pairs" in page.locator("#allpairs").inner_text()
+          and "120 linked once" in page.locator("#allpairs").inner_text(),
+          tag + ": Linked? Yes, all 120 pairs linked once: " + page.locator("#linked").inner_text() + " / " + page.locator("#allpairs").inner_text())
+    check(ev("HF.voice") is None and ev("HF.notes") == 0, tag + ": no sound on load")
+    ln = ev("HF.lines")
+    check(ln["ring"] >= (3.89 if phone else 2.59) and ln["pair"] >= (6.29 if phone else 4.19) and ln["dot"] >= (5.09 if phone else 3.39),
+          tag + ": thick bright rings " + json.dumps(ln))
+    cw, ch = ev("[cv.clientWidth, cv.clientHeight]")
+    bw = ev("bc.clientWidth")
+
+    # drag turns the view (no ring picked), pinch zooms, the wheel zooms
+    y0, p0, pair0 = ev(e + "hf_view(0)"), ev(e + "hf_view(1)"), ev("[HF.e.hf_pair(0), HF.e.hf_pair(1)]")
+    x1, yy = cw - 150, 60
+    touch(page, "pointerdown", [[1, x1, yy]])
+    for k in range(1, 7):
+        touch(page, "pointermove", [[1, x1 + 10 * k, yy + 5 * k]])
+    touch(page, "pointerup", [[1, x1 + 60, yy + 30]])
+    check(ev(e + "hf_view(0)") != y0 and ev(e + "hf_view(1)") != p0 and ev("[HF.e.hf_pair(0), HF.e.hf_pair(1)]") == pair0,
+          tag + f": drag turns the view (yaw {y0} -> {ev(e + 'hf_view(0)')}), picks nothing")
+    page.locator("#home").click()
+    check(ev(e + "hf_view(0)") == y0 and ev(e + "hf_view(2)") == 16, tag + ": Home resets the view")
+    mx = cw - 120
+    touch(page, "pointerdown", [[1, mx - 20, 120], [2, mx + 20, 120]])
+    for k in range(1, 6):
+        touch(page, "pointermove", [[1, mx - 20 - 4 * k, 120], [2, mx + 20 + 4 * k, 120]])
+    touch(page, "pointerup", [[1, mx - 40, 120], [2, mx + 40, 120]])
+    zp = ev(e + "hf_view(2)")
+    check(30 <= zp <= 34, tag + f": pinch to twice the width zooms in one octave (zoom {zp}/16)")
+    page.locator("#home").click()
+    if not phone:
+        bb = page.locator("#cv").bounding_box()
+        page.mouse.move(bb["x"] + cw - 150, bb["y"] + 150)
+        page.mouse.wheel(0, -120)
+        page.wait_for_timeout(100)
+        check(ev(e + "hf_view(2)") == 26, tag + ": the wheel zooms in")
+        page.locator("#home").click()
+        ev("HF.menus = 0")
+        ev("""() => { let shown = 0; const f = (ev) => { if (!ev.defaultPrevented) shown++; };
+            window.addEventListener('contextmenu', f); window._menuProbe = () => shown; }""")
+        for button in ("right", "middle"):
+            px0, yaw0 = ev(e + "hf_view(3)"), ev(e + "hf_view(0)")
+            page.mouse.move(bb["x"] + cw - 200, bb["y"] + 150)
+            page.mouse.down(button=button)
+            for k in range(1, 7):
+                page.mouse.move(bb["x"] + cw - 200 + 10 * k, bb["y"] + 150, steps=1)
+            page.mouse.up(button=button)
+            page.wait_for_timeout(50)
+            check(ev(e + "hf_view(3)") > px0 + 16 * 40 and ev(e + "hf_view(0)") == yaw0,
+                  tag + f": holding the {button} button moves the view, does not turn it")
+        page.mouse.click(bb["x"] + cw - 200, bb["y"] + 150, button="right")
+        page.wait_for_timeout(50)
+        check(ev("HF.menus") >= 1 and ev("window._menuProbe()") == 0, tag + ": no context menu on the picture")
+        check(ev("""() => { const ev = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+            document.querySelector('.readout').dispatchEvent(ev); return ev.defaultPrevented; }""") is False,
+              tag + ": the context menu still works off the picture")
+        page.locator("#home").click()
+
+    # tap a ring on the 3D view: it becomes ring B of the pair
+    xy = ev("""() => { const e = HF.e, n = e.hf_frame(), b = new Int32Array(e.memory.buffer, e.hf_buffer(), n * 3);
+        for (let i = 0; i < n; i++) { const f = b[3 * i + 2], x = b[3 * i] / 16 / HF.rs, y = b[3 * i + 1] / 16 / HF.rs;
+          if ((f >> 3 & 7) === 1 && (f >> 8) === 5 && x > bc.clientWidth + 30 && y > 30 && x < cv.clientWidth - 10 && y < cv.clientHeight - 10) return [x, y]; }
+        return null; }""")
+    if xy:
+        touch(page, "pointerdown", [[1, xy[0], xy[1]]])
+        touch(page, "pointerup", [[1, xy[0], xy[1]]])
+        page.wait_for_timeout(60)
+    check(xy is not None and ev(e + "hf_pair(1)") == 5 and ev("HF.ringTaps") == 1 and "Ring 9" in page.locator("#detail").inner_text()
+          and "ring 6" in page.locator("#detail").inner_text(),
+          tag + ": a tap on ring 6 picks it as ring B: " + page.locator("#detail").inner_text())
+
+    # the small sphere: a tap adds a ring, dragging a point moves it, dragging elsewhere turns it
+    c = bw / 2
+    br = ev("HF.e.hf_base_view(2) / 16 / HF.rs")
+    tx, ty = c, c + 0.55 * br          # the front, south of the latitude-30 points
+    check(ev(f"HF.e.hf_hit({round(tx * 16)} * HF.rs, {round(ty * 16)} * HF.rs, 16 * 14 * HF.rs)") == -1, tag + ": no point under the test tap")
+    base_touch(page, "pointerdown", [[1, tx, ty]])
+    base_touch(page, "pointerup", [[1, tx, ty]])
+    page.wait_for_timeout(60)
+    n = ev(e + "hf_count()")
+    check(n == 17 and ev(e + "hf_pair(1)") == 16 and ev(e + "hf_last_preset()") == -1 and ev("HF.adds") == 1 and ev(e + "hf_linking()") == 1,
+          tag + f": a tap on the small sphere adds ring 17, paired with the last ({n} rings, lk {ev(e + 'hf_linking()')})")
+    check(abs(ev("HF.e.hf_point(16, 6) / 16 / HF.rs") - tx) < 1.5 and abs(ev("HF.e.hf_point(16, 7) / 16 / HF.rs") - ty) < 1.5,
+          tag + ": its point sits where the finger was")
+    lat0 = ev(e + "hf_point(16, 4)")
+    base_touch(page, "pointerdown", [[1, tx, ty]])
+    for k in range(1, 6):
+        base_touch(page, "pointermove", [[1, tx, ty - 4 * k]])
+    base_touch(page, "pointerup", [[1, tx, ty - 20]])
+    check(ev(e + "hf_point(16, 4)") > lat0 + 500 and ev(e + "hf_count()") == 17 and ev("HF.moves") == 1,
+          tag + f": dragging the point up moves it north (latitude {lat0 / 100} -> {ev(e + 'hf_point(16, 4)') / 100})")
+    by0 = ev(e + "hf_base_view(0)")
+    base_touch(page, "pointerdown", [[1, 4, 4]])
+    for k in range(1, 6):
+        base_touch(page, "pointermove", [[1, 4 + 3 * k, 4]])
+    base_touch(page, "pointerup", [[1, 19, 4]])
+    check(ev(e + "hf_base_view(0)") != by0 and ev(e + "hf_count()") == 17, tag + ": dragging beside the points turns the small sphere")
+    base_touch(page, "pointerdown", [[1, 3, bw - 3]])
+    base_touch(page, "pointerup", [[1, 3, bw - 3]])
+    check(ev(e + "hf_count()") == 17, tag + ": a tap off the sphere adds nothing")
+
+    # sound after Tap for sound: a quiet sine that follows the height
+    check(ev("HF.voice") is None and ev("HF.notes") == 0, tag + ": no sound before Tap for sound")
+    if phone:
+        page.locator("#tap-sound").tap()
+    else:
+        page.locator("#tap-sound").click()
+    wait("AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === 'running'", 6000)
+    base_touch(page, "pointerdown", [[1, c + 0.4 * br, c + 0.3 * br]])
+    base_touch(page, "pointerup", [[1, c + 0.4 * br, c + 0.3 * br]])
+    page.wait_for_timeout(80)
+    check(ev("HF.notes") >= 1 and ev("!!HF.voice && HF.voice.o.type === 'sine' && HF.voice.peak <= 0.008 && HF.lastHz >= 196 && HF.lastHz <= 785"),
+          tag + ": a new ring sounds as one quiet sine (peak <= 0.008) " + json.dumps(ev("[HF.notes, HF.lastHz]")))
+
+    # number boxes accept sensible values only
+    box("latb", "47")
+    check(ev(e + "hf_latitude()") == 45 and ev(e + "hf_count()") == 16 and page.locator("#lat").input_value() == "45", tag + ": latitude box rounds 47 to 45°")
+    box("latb", "200")
+    check(ev(e + "hf_latitude()") == 85, tag + ": latitude box clamps to 85°")
+    box("latb", "abc")
+    check(ev(e + "hf_latitude()") == 85 and "bad" in page.locator("#latb").get_attribute("class"), tag + ": a word in the latitude box is refused")
+    box("latb", "−30")
+    check(ev(e + "hf_latitude()") == -30 and ev(e + "hf_point(0, 4)") == -3000, tag + ": typing −30 puts the rings at latitude −30°")
+    box("nrb", "60")
+    check(ev(e + "hf_count()") == 48 and page.locator("#nr").input_value() == "48", tag + ": rings box clamps to 48")
+    box("nrb", "0")
+    check(ev(e + "hf_count()") == 1 and "Place two" in page.locator("#linked").inner_text(), tag + ": rings box clamps to 1; one ring has no pair")
+    box("nrb", "7.6")
+    check(ev(e + "hf_count()") == 8, tag + ": rings box rounds to whole rings")
+    slide("lat", 10)
+    slide("nr", 12)
+    check(ev(e + "hf_latitude()") == 10 and ev(e + "hf_count()") == 12, tag + ": latitude and rings sliders")
+    box("turnb", "362")
+    check(ev(e + "hf_turn()") == 355, tag + ": turn box clamps to 355°")
+    box("turnb", "47")
+    check(ev(e + "hf_turn()") == 45 and page.locator("#turn").input_value() == "45", tag + ": turn box rounds to 5°")
+    slide("turn", 90)
+    check(ev(e + "hf_turn()") == 90 and ev(e + "hf_linking()") == 1, tag + ": turning S³ keeps the rings linked")
+    slide("turn", 0)
+    box("ringa", "99")
+    check(ev(e + "hf_pair(0)") == 11 or ev(e + "hf_pair(1)") == 11, tag + ": ring box clamps to the last ring")
+    box("ringa", "3")
+    box("ringb", "3")
+    check(ev(e + "hf_pair(0)") == 2 and ev(e + "hf_pair(1)") != 2 and "bad" in page.locator("#ringb").get_attribute("class"),
+          tag + ": a ring cannot pair with itself")
+    box("ringb", "8")
+    check(ev("[HF.e.hf_pair(0), HF.e.hf_pair(1)]") == [2, 7] and ev(e + "hf_linking()") == 1 and "Yes" in page.locator("#linked").inner_text(),
+          tag + ": rings 3 and 8 are linked: " + page.locator("#linked").inner_text())
+
+    # Loop (on by default): forward 1.65 s, hold 0.6 s, back, hold, again
+    check(page.locator("#loop").get_attribute("aria-pressed") == "true" and ev("HF.loop") is True, tag + ": Loop is on by default")
+    page.locator("#play").click()
+    tm = ev("""() => new Promise((res) => { const e = HF.e, t0 = performance.now(), r = {};
+        (function f() { const T = e.hf_t(), n = Math.round(performance.now() - t0);
+          if (T === 10000 && r.end === undefined) r.end = n;
+          if (r.end !== undefined && T < 10000 && r.leaveEnd === undefined) r.leaveEnd = n;
+          if (r.leaveEnd !== undefined && T === 0 && r.start === undefined) r.start = n;
+          if (r.start !== undefined && T > 0) { r.again = n; r.anim = !!HF.anim; return res(r); }
+          if (n > 15000) return res(r);
+          requestAnimationFrame(f); })(); })""")
+    ok = all(k in tm for k in ("end", "leaveEnd", "start", "again"))
+    check(ok and 1450 <= tm["end"] <= 2400 and 1450 <= tm["start"] - tm["leaveEnd"] <= 2400,
+          tag + ": the flow takes about 1.65 s each way " + json.dumps(tm))
+    check(ok and 450 <= tm["leaveEnd"] - tm["end"] <= 1100 and 450 <= tm["again"] - tm["start"] <= 1100 and tm["anim"],
+          tag + ": it holds about 0.6 s at each end and loops on " + json.dumps(tm))
+    page.wait_for_timeout(300)
+    slide("tt", 30)
+    page.wait_for_timeout(300)
+    check(ev("HF.anim") is None and ev(e + "hf_t()") == 3000 and page.locator("#ttb").input_value() == "30",
+          tag + ": moving the flow slider pauses the loop at 30 %")
+    check(ev(e + "hf_linking()") == 1, tag + ": still linked part way through the flow")
+    page.locator("#play").click()
+    page.wait_for_timeout(250)
+    tnow = ev(e + "hf_t()")
+    check(ev("!!HF.anim") and 3000 < tnow < 10000, tag + f": Play goes on from there (t {tnow / 100} %)")
+    box("ttb", "80")
+    check(ev("HF.anim") is None and ev(e + "hf_t()") == 8000, tag + ": typing a flow time pauses too")
+    box("ttb", "150")
+    check(ev(e + "hf_t()") == 10000 and page.locator("#ttb").input_value() == "100", tag + ": the flow box is clamped to 100 %")
+    page.locator("#loop").click()
+    check(page.locator("#loop").get_attribute("aria-pressed") == "false", tag + ": Loop switches off")
+    box("ttb", "0")
+    page.locator("#play").click()
+    check(played() and not ev("!!HF.anim"), tag + ": without Loop the flow plays to the end and stops")
+    page.wait_for_timeout(700)
+    check(ev(e + "hf_t()") == 10000 and ev("HF.anim") is None, tag + ": ... and stays there")
+    if not phone:
+        box("ttb", "50")
+        page.evaluate("window.scrollTo(0, 0)")
+        page.screenshot(path=os.path.join(SHOTS, f"hf-flow-{browser_name}-{w}.png"), full_page=False)
+    page.locator("#loop").click()
+
+    # presets
+    page.locator("[data-preset='1']").click()
+    check(ev(e + "hf_count()") == 48 and ev(e + "hf_t()") == 0 and ev(e + "hf_turn()") == 0 and ev(e + "hf_linking()") == 1
+          and page.locator("[data-preset='1']").get_attribute("aria-pressed") == "true", tag + ": nested tori: 48 rings on 4 latitudes")
+    page.locator("[data-preset='2']").click()
+    page.wait_for_timeout(350)
+    check(ev(e + "hf_count()") == 16 and "120 linked once" in page.locator("#allpairs").inner_text(), tag + ": a great circle: the Clifford torus, all pairs linked")
+    page.locator("[data-preset='3']").click()
+    page.wait_for_timeout(350)
+    check(ev(e + "hf_count()") == 8 and "28 pairs" in page.locator("#allpairs").inner_text() and "28 linked once" in page.locator("#allpairs").inner_text(),
+          tag + ": random points: all 28 pairs linked once: " + page.locator("#allpairs").inner_text())
+    page.locator("[data-preset='4']").click()
+    check(ev(e + "hf_point(0, 10)") == 10000 and ev(e + "hf_point(0, 4)") == 9000 and ev(e + "hf_linking()") == 1,
+          tag + ": the north pole's ring is a line through infinity, linked with the south pole's")
+    page.locator("[data-preset='0']").click()
+    page.evaluate("window.scrollTo(0, 0)" if not phone else "document.getElementById('presets').scrollIntoView()")
+    page.wait_for_timeout(100)
+    page.screenshot(path=os.path.join(SHOTS, f"hf-{browser_name}-{w}.png"), full_page=False)
+    page.locator("#clear").click()
+    page.wait_for_timeout(100)
+    check(ev(e + "hf_count()") == 0 and ev("HF.layers['1']") is None and "Place two" in page.locator("#linked").inner_text()
+          and ev("document.getElementById('play').disabled"),
+          tag + ": Clear rings leaves the unit sphere; Play is off")
+    for k in range(66):
+        ev(f"HF.e.hf_add_ll({(k % 30) * 500 - 7000}, {k * 541})")
+    ev("pointsChanged()")
+    base_touch(page, "pointerdown", [[1, 3, 3]])
+    base_touch(page, "pointerup", [[1, 3, 3]])
+    ev("HF.e.hf_set_turn(0)")
+    fx = ev("""() => { for (let y = 4; y < bc.height; y += 4) for (let x = 4; x < bc.width; x += 4)
+        if (HF.e.hf_hit(x * 16, y * 16, 16 * 14 * HF.rs) === -1 && Math.hypot(x - bc.width / 2, y - bc.height / 2) < HF.e.hf_base_view(2) / 16 * 0.9) return [x / HF.rs, y / HF.rs];
+      return null; }""")
+    if fx:
+        base_touch(page, "pointerdown", [[1, fx[0], fx[1]]])
+        base_touch(page, "pointerup", [[1, fx[0], fx[1]]])
+    check(ev(e + "hf_count()") == 64 and "64 rings is the most" in page.locator("#count").inner_text(), tag + ": 64 rings at most, said plainly")
+    page.locator("[data-preset='0']").click()
+    data = report(page, tag, via_key=not phone)
+    st = data["settings"]
+    check(st.get("count") == 16 and st.get("preset") == 0 and st.get("linking") == 1 and len(st.get("view", [])) == 8 and st.get("loop") is True,
+          tag + ": report settings " + json.dumps(st)[:200])
+    page.locator(".flag[data-lang=fr]").click()
+    check(page.locator("#clear").inner_text() == "Effacer les anneaux" and "Hopf" in page.locator("header h1").inner_text()
+          and "Enlacés ? Oui" in page.locator("#linked").inner_text(), tag + ": French labels")
+    page.locator(".flag[data-lang=en-GB]").click()
+
+
 def run(pw, browser_name, base):
     os.makedirs(SHOTS, exist_ok=True)
     browser = getattr(pw, browser_name).launch()
@@ -969,12 +1258,13 @@ def run(pw, browser_name, base):
         page.locator(".flag[data-lang=en-GB]").click()
         report(page, tag + " hub", via_key=not phone)
         page.wait_for_timeout(2500)     # blob URL revoked after 800 ms; Firefox logs an error if we leave before
-        check(page.locator("a.go").count() == 6 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
+        check(page.locator("a.go").count() == 7 and page.locator("a.go").nth(1).get_attribute("href") == "epicycles/"
               and page.locator("a.go").nth(2).get_attribute("href") == "lissajous/"
               and page.locator("a.go").nth(3).get_attribute("href") == "collatz/"
               and page.locator("a.go").nth(4).get_attribute("href") == "mandelbrot/"
-              and page.locator("a.go").nth(5).get_attribute("href") == "riemann/",
-              tag + " hub: steps 1-6 are open (pi/, epicycles/, lissajous/, collatz/, mandelbrot/, riemann/)")
+              and page.locator("a.go").nth(5).get_attribute("href") == "riemann/"
+              and page.locator("a.go").nth(6).get_attribute("href") == "hopf/",
+              tag + " hub: steps 1-7 are open (pi/, epicycles/, lissajous/, collatz/, mandelbrot/, riemann/, hopf/)")
         page.locator("a.go").first.click()
         page.wait_for_function("window.IT && IT.ready", timeout=15000)
         check(page.url.endswith("/docs/pi/"), tag + ": hub links to pi/")
@@ -1082,6 +1372,7 @@ def run(pw, browser_name, base):
         collatz(page, tag, phone, browser_name, w)
         mandelbrot(page, tag, phone, browser_name, w)
         riemann(page, tag, phone, browser_name, w)
+        hopf(page, tag, phone, browser_name, w)
         check(not errors, tag + ": no console errors " + json.dumps(errors)[:300])
         ctx.close()
 
@@ -1107,6 +1398,9 @@ def run(pw, browser_name, base):
         page.goto(base + f"/docs/riemann/index.html?wasm=/{label}/it.wasm")
         page.wait_for_function("window.RS && RS.ready", timeout=15000)
         check(page.evaluate("RS.e.rs_shapes()") == 4 and page.evaluate("RS.verts") > 1500, f"{browser_name}: riemann with wasm served as {label}")
+        page.goto(base + f"/docs/hopf/index.html?wasm=/{label}/it.wasm")
+        page.wait_for_function("window.HF && HF.ready", timeout=15000)
+        check(page.evaluate("HF.e.hf_count()") == 16 and page.evaluate("HF.verts") > 2500, f"{browser_name}: hopf with wasm served as {label}")
         ctx.close()
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = ctx.new_page()
@@ -1137,6 +1431,14 @@ def run(pw, browser_name, base):
     check(page.evaluate("!RS.anim && RS.e.rs_t() === 10000"), f"{browser_name}: riemann: no automatic loop under reduced motion")
     page.locator("#toinf").click()
     check(page.evaluate("!RS.slideAnim && RS.e.rs_point(12) === -1"), f"{browser_name}: riemann sends the point to ∞ at once under reduced motion")
+    page.goto(base + "/docs/hopf/index.html")
+    page.wait_for_function("window.HF && HF.ready", timeout=15000)
+    page.locator("#play").click()
+    check(page.evaluate("!HF.anim && HF.e.hf_t() === 10000"), f"{browser_name}: hopf flow jumps to the end under reduced motion")
+    page.locator("#play").click()
+    check(page.evaluate("!HF.anim && HF.e.hf_t() === 0"), f"{browser_name}: hopf Play jumps back to the start under reduced motion")
+    page.wait_for_timeout(1200)
+    check(page.evaluate("!HF.anim && HF.e.hf_t() === 0"), f"{browser_name}: hopf: no automatic loop under reduced motion")
     ctx.close()
     browser.close()
 

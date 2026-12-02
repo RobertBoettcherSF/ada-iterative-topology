@@ -14,6 +14,8 @@ with Collatz;
 with Mandelbrot;
 with Riemann;
 with Host_API.Sphere;
+with Hopf;
+with Host_API.Hopf;
 
 procedure Smoke is
    Checks : Natural := 0;
@@ -147,8 +149,8 @@ begin
    --  Host_API (the wasm exports, natively)
    Check (PP_Sides (0) = -1, "exports refuse before it_init");
    Init;
-   Check (ABI_Version = 8 and then Version_Major = 0 and then Version_Minor = 6
-          and then Version_Patch = 1, "versions 0.6.1, ABI 8");
+   Check (ABI_Version = 9 and then Version_Major = 0 and then Version_Minor = 7
+          and then Version_Patch = 0, "versions 0.7, ABI 9");
    Check (PP_Levels = 18 and then PP_Sides (17) = 786_432 and then PP_Sides (18) = -1, "pp_sides");
    Check (PP_Agreed (17) = T (17).Agreed, "pp_agreed");
    Check (PP_Chunk (0, 0, 0) = 3 and then PP_Chunk (0, 1, 1) = 46410
@@ -896,6 +898,206 @@ begin
       RS_Pick_Clear;
       RS_Home;
       RS_Set_Size (390, 390);
+   end;
+
+   --  Hopf (item 7)
+   declare
+      use Riemann;
+      use Hopf;
+      Worst_Map, Worst_Torus, Worst_Unit : Real := 0.0;
+      Seed : Unsigned_32 := 99;
+      function Rnd return Real is
+      begin
+         Seed := Seed * 1_103_515_245 + 12_345;
+         return Real (Shift_Right (Seed, 8)) / 16_777_216.0;
+      end Rnd;
+      function Random_Point return Vec3 is
+         Z : constant Real := 2.0 * Rnd - 1.0;
+         Lon : constant Real := 2.0 * Pi * Rnd;
+         R : constant Real := Sqrt (Real'Max (0.0, 1.0 - Z * Z));
+      begin
+         return Scale (1.0 / Sqrt (R * R + Z * Z), (R * Cos (Lon), R * Sin (Lon), Z));
+      end Random_Point;
+      Ones, Misses : Natural := 0;
+      function Circle_Ring (Cx, Cy, Cz : Real; Axis : Natural) return Ring_Samples is
+        ([for K in Sample_Index =>
+            (False, (case Axis is
+                       when 0 => (Cx, Cy + Cos (2.0 * Pi * Real (K) / Real (Lk_Samples)), Cz + Sin (2.0 * Pi * Real (K) / Real (Lk_Samples))),
+                       when others => (Cx + Cos (2.0 * Pi * Real (K) / Real (Lk_Samples)), Cy, Cz + Sin (2.0 * Pi * Real (K) / Real (Lk_Samples)))))]);
+   begin
+      Check (On_S2 (From_Lat_Lon (0.3, 1.2)) and then Norm2 (From_Lat_Lon (Half_Pi, 0.0) - (0.0, 0.0, 1.0)) < 1.0E-30,
+             "From_Lat_Lon: on the sphere, latitude 90 is the north pole");
+      for Lat in -9 .. 9 loop
+         for Lon in 0 .. 7 loop
+            declare
+               P : constant Vec3 := From_Lat_Lon (Real (Lat) * Pi / 18.0, Real (Lon) * Pi / 4.0);
+            begin
+               for K in 0 .. 23 loop
+                  declare
+                     Q : constant Quaternion := Fibre_Point (P, 2.0 * Pi * Real (K) / 24.0);
+                  begin
+                     Worst_Map := Real'Max (Worst_Map, Norm2 (Hopf_Map (Q) - P));
+                     Worst_Torus := Real'Max (Worst_Torus, abs (Q.W * Q.W + Q.X * Q.X - (1.0 + P.Z) / 2.0));
+                     Worst_Unit := Real'Max (Worst_Unit, abs (Norm2 (Q) - 1.0));
+                  end;
+               end loop;
+            end;
+         end loop;
+      end loop;
+      Check (Worst_Map < 1.0E-28 and then Worst_Unit < 1.0E-15, "every fibre lies on S3 and maps back to its base point");
+      Check (Worst_Torus < 1.0E-15, "fibres over a latitude z lie on the torus |z1|^2 = (1 + z)/2");
+      Check (abs (Fibre_Point ((1.0, 0.0, 0.0), 0.7).W ** 2 + Fibre_Point ((1.0, 0.0, 0.0), 0.7).X ** 2 - 0.5) < 1.0E-15,
+             "the equator's fibres: the Clifford torus |z1|^2 = 1/2");
+      Check (Fibre_Point ((0.0, 0.0, -1.0), 1.0).W = 0.0 and then Fibre_Point ((0.0, 0.0, -1.0), 1.0).X = 0.0,
+             "the south pole's fibre has z1 = 0");
+      declare
+         Q : constant Quaternion := (0.5, 0.5, 0.5, 0.5);
+         R : constant Quaternion := Turn_WY (Q, 1.1);
+      begin
+         Check (abs (Norm2 (R) - 1.0) < 1.0E-15 and then R.X = 0.5 and then R.Z = 0.5 and then Turn_WY (R, -1.1).W - 0.5 < 1.0E-15,
+                "Turn_WY turns only W and Y, and back");
+      end;
+      Check (Project ((1.0, 0.0, 0.0, 0.0)).Inf and then not Project ((0.0, 1.0, 0.0, 0.0)).Inf
+             and then Project ((0.0, 1.0, 0.0, 0.0)).V = (1.0, 0.0, 0.0) and then Project ((-1.0, 0.0, 0.0, 0.0)).V = (0.0, 0.0, 0.0),
+             "stereographic projection from (1, 0, 0, 0): the pole is infinity, (-1, 0, 0, 0) the origin");
+      Check (Ring_Point ((0.0, 0.0, 1.0), 0.0, 0.0).Inf and then abs Ring_Point ((0.0, 0.0, 1.0), 2.0, 0.0).V.Y < 1.0E-15
+             and then abs Ring_Point ((0.0, 0.0, 1.0), 2.0, 0.0).V.Z < 1.0E-15 and then Pole_Reach ((0.0, 0.0, 1.0), 0.0) = 1.0,
+             "the north pole's fibre is the x axis, through infinity");
+      Check (abs (Norm2 (Ring_Point ((0.0, 0.0, -1.0), 0.9, 0.0).V) - 1.0) < 1.0E-15 and then Pole_Reach ((0.0, 0.0, -1.0), 0.0) < 1.0E-15,
+             "the south pole's fibre is the unit circle in the yz plane");
+      Check (Pole_Reach ((0.0, 0.0, 1.0), 0.5) < 1.0 and then Pole_Reach (From_Lat_Lon (0.0, 0.0), 0.75 * Pi) > 1.0 - 1.0E-12,
+             "turning S3 moves which fibre runs through infinity");
+      for K in 1 .. 400 loop
+         declare
+            L : constant Integer := Linking (Random_Point, Random_Point, Real (K mod 5) * 1.25);
+         begin
+            if L = 1 then
+               Ones := Ones + 1;
+            elsif L /= Too_Close then
+               Misses := Misses + 1;
+            end if;
+         end;
+      end loop;
+      Check (Ones >= 395 and then Misses = 0, "any two Hopf fibres link once (400 random pairs, five turns):" & Ones'Image);
+      Check (Linking ((0.0, 0.0, 1.0), (0.0, 0.0, -1.0), 0.0) = 1 and then Linking ((0.0, 0.0, -1.0), (0.0, 0.0, 1.0), 0.0) = 1,
+             "the line through infinity and the unit circle link once, either way round");
+      Check (Linking ((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), 0.0) = Too_Close
+             and then Linking ((1.0, 0.0, 0.0), From_Lat_Lon (0.01, 0.0), 0.0) = Too_Close,
+             "the same point, or one too near, cannot tell");
+      Check (Disc_Linking ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), Circle_Ring (3.0, 0.0, 0.0, 1)) = 0,
+             "circles side by side do not link");
+      Check (abs Disc_Linking ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), Circle_Ring (1.0, 0.0, 0.0, 1)) = 1,
+             "a circle through the disc links once");
+      Check (Disc_Linking ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), Circle_Ring (1.0, 0.0, 0.0, 1))
+             = -Disc_Linking ((-1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), Circle_Ring (1.0, 0.0, 0.0, 1)),
+             "turning one circle round changes the sign");
+      Check (Norm2 (Turn_X ((0.0, 0.6, 0.8), Pi) - (0.0, -0.6, -0.8)) < 1.0E-30, "the flow turns half round the x axis");
+   end;
+
+   --  Host_API.Hopf (hf_*), natively
+   declare
+      use Host_API.Hopf;
+      Ignore : Integer;
+      N, Rings, Gaps, Band3, Band0 : Integer;
+      Seen : array (0 .. 63) of Natural := [others => 0];
+   begin
+      Check (HF_Count = 16 and then HF_Last_Preset = 0 and then HF_Latitude = 30 and then HF_Per_Latitude = 16
+             and then HF_Pair (0) = 0 and then HF_Pair (1) = 8 and then HF_Turn = 0 and then HF_T = 0 and then HF_Max = 64,
+             "hf defaults: 16 rings round latitude 30, pair 1 and 9");
+      Check (HF_View (0) = -2_500 and then HF_View (1) = 2_000 and then HF_View (2) = 16 and then HF_View (7) = 749
+             and then HF_Base_View (2) = 1_075, "hf views: one unit is 46.8 px at 390 px, the base sphere 67.2 px in a 160 px square");
+      Check (HF_Linking = 1 and then HF_All_Links (0) = 120 and then HF_All_Links (1) = 120 and then HF_All_Links (2) = 0,
+             "the latitude's 120 pairs of rings all link once");
+      N := HF_Frame;
+      Rings := 0;
+      Gaps := 0;
+      Band0 := 0;
+      Band3 := 0;
+      for I in 0 .. N - 1 loop
+         if HF_Vertex (I, 2) / 8 mod 8 = 1 then
+            Rings := Rings + 1;
+            Seen (HF_Vertex (I, 2) / 256) := Seen (HF_Vertex (I, 2) / 256) + 1;
+            Band0 := Band0 + (if HF_Vertex (I, 2) / 2 mod 4 = 0 then 1 else 0);
+            Band3 := Band3 + (if HF_Vertex (I, 2) / 2 mod 4 = 3 then 1 else 0);
+            if HF_Vertex (I, 2) mod 2 = 1 then
+               Gaps := Gaps + 1;
+            end if;
+         end if;
+      end loop;
+      Check (N = 195 + 16 * 161 and then Rings = 16 * 161 and then Gaps = 16 and then (for all K in 0 .. 15 => Seen (K) = 161),
+             "hf_frame: the unit sphere and 16 closed rings of 161 points");
+      Check (Band0 > 0 and then Band3 > 0 and then HF_Vertex (N, 0) = -1, "rings have parts in front and behind; past the end is -1");
+      Check (HF_Base_Frame = 12 * 65 and then HF_Base_Vertex (0, 2) = 1, "hf_base_frame: wire, equator and the latitude circle");
+      --  presets
+      Check (HF_Preset (1) = 0 and then HF_Count = 48 and then HF_Pair (1) = 12 and then HF_Linking = 1, "preset: nested tori, 48 rings");
+      Check (HF_Preset (2) = 0 and then HF_Count = 16 and then HF_All_Links (0) = 120 and then HF_All_Links (1) = 120,
+             "preset: a great circle, its 16 rings (a Clifford torus) all linked");
+      Check (HF_Preset (3) = 0 and then HF_Count = 8 and then HF_All_Links (0) = 28 and then HF_All_Links (1) = 28,
+             "preset: 8 random points, all 28 pairs linked");
+      Check (HF_Preset (4) = 0 and then HF_Count = 5 and then HF_Point (0, 10) = 10_000 and then HF_Point (4, 10) = 0
+             and then HF_Linking = 1, "preset: the north pole's ring runs through infinity, the south pole's does not");
+      N := HF_Frame;
+      Rings := 0;
+      for I in 0 .. N - 1 loop
+         if HF_Vertex (I, 2) / 256 = 0 and then HF_Vertex (I, 2) / 8 mod 8 = 1 then
+            Rings := Rings + 1;
+         end if;
+      end loop;
+      Check (Rings > 100 and then Rings < 161, "... drawn as a line, cut where it leaves for infinity");
+      Check (HF_Preset (5) = -1 and then HF_Last_Preset = 4, "unknown presets refused");
+      --  settings
+      Check (HF_Set_Latitude (47, 10) = -1 and then HF_Set_Latitude (90, 10) = -1 and then HF_Set_Latitude (45, 49) = -1
+             and then HF_Set_Latitude (45, 0) = -1 and then HF_Count = 5, "latitude: multiples of 5 within 85, 1 .. 48 rings");
+      Check (HF_Set_Latitude (-45, 12) = 0 and then HF_Count = 12 and then HF_Latitude = -45 and then HF_Point (3, 4) = -4_500
+             and then HF_Point (3, 3) = 9_000 and then HF_Pair (1) = 6, "latitude -45 with 12 rings");
+      Check (HF_Set_Latitude (0, 1) = 0 and then HF_Count = 1 and then HF_Linking = -99, "one ring has no pair");
+      Check (HF_Set_Turn (360) = -1 and then HF_Set_Turn (-5) = -1 and then HF_Set_Turn (135) = 0 and then HF_Turn = 135,
+             "turn of S3: 0 .. 359 degrees");
+      Check (HF_Point (0, 10) >= 9_999, "a turn of 135 degrees sends the ring over (1, 0, 0) through infinity");
+      Ignore := HF_Set_Turn (0);
+      Ignore := HF_Preset (0);
+      HF_Set_T (10_000);
+      Check (HF_Point (0, 2) = -5_000 and then HF_Point (0, 4) = 3_000 and then HF_Linking = 1,
+             "the flow turns the points half round (latitude 30 shows at -30), still linked");
+      HF_Set_T (20_000);
+      Check (HF_T = 10_000, "flow time out of range refused");
+      HF_Set_T (0);
+      --  placing and moving points on the base sphere
+      HF_Base_Size (200);
+      Check (HF_Add (16 * 100, 16 * 100) = 16 and then HF_Count = 17 and then HF_Pair (0) = 15 and then HF_Pair (1) = 16,
+             "a tap on the base sphere adds a ring and pairs it with the last one");
+      Check (HF_Add (16 * 2, 16 * 2) = -1 and then HF_Count = 17, "a tap beside the sphere adds nothing");
+      Check (HF_Hit (HF_Point (16, 6), HF_Point (16, 7), 16 * 4) = 16 and then HF_Hit (16 * 2, 16 * 2, 16 * 4) = -1,
+             "hf_hit finds the point under the finger");
+      declare
+         Lat0 : constant Integer := HF_Point (16, 4);
+      begin
+         Check (HF_Move (16, 16 * 100, 16 * 60) = 0 and then HF_Point (16, 4) > Lat0 + 1_000 and then HF_Last_Preset = -1,
+                "dragging a point up moves it north");
+      end;
+      Check (HF_Move (16, 0, 0) = -1 and then HF_Move (40, 1_600, 1_600) = -1, "moves off the sphere or of no point refused");
+      HF_Clear;
+      Check (HF_Count = 0 and then HF_Linking = -99 and then HF_Frame = 195, "cleared: only the unit sphere");
+      for K in 1 .. 64 loop
+         Ignore := HF_Add_LL (100 * K - 3_000, 500 * K);
+      end loop;
+      Check (HF_Count = 64 and then HF_Add_LL (0, 0) = -2 and then HF_Add (1_600, 1_600) = -2 and then HF_Frame <= 11_000,
+             "64 rings at most, and they fit the buffer");
+      Check (HF_Set_Pair (3, 3) = -1 and then HF_Set_Pair (3, 64) = -1 and then HF_Set_Pair (3, 40) = 0 and then HF_Pair (1) = 40,
+             "pairs: two different rings");
+      --  view
+      HF_Rotate (0, 10_000);
+      Check (HF_View (1) = 8_900, "pitch stops at 89 degrees");
+      HF_Zoom_At (16 * 195, 16 * 195, 16);
+      Check (HF_View (2) = 32 and then HF_View (7) = 1_498, "zoom in an octave");
+      HF_Pan (160, -320);
+      Check (HF_View (3) = 160 and then HF_View (4) = -320, "pan");
+      HF_Base_Rotate (4_000, 0);
+      Check (HF_Base_View (0) = 1_000, "the base sphere turns too");
+      HF_Home;
+      Check (HF_View (0) = -2_500 and then HF_View (2) = 16 and then HF_Base_View (0) = -3_000, "home");
+      HF_Base_Size (160);
+      Ignore := HF_Preset (0);
    end;
 
    Put_Line ("smoke:" & Checks'Image & " checks passed");

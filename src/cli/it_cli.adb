@@ -4,6 +4,7 @@
 --    it collatz [n] steps, peak and record holder for some starts (or for n)
 --    it mandelbrot  a text picture of the set and some known points
 --    it riemann     stereographic projection and Moebius maps, checked
+--    it hopf        Hopf fibres: tori, the line through infinity, linking, checked
 --    it raw         the same numbers and traced views through Host_API,
 --                   compared line by line with tests/wasm_raw.js
 with Ada.Command_Line;   use Ada.Command_Line;
@@ -14,6 +15,7 @@ with Mandelbrot;
 with Raw_Report;
 with Real_Math;
 with Riemann;
+with Hopf;
 with Ada.Long_Float_Text_IO;
 
 procedure It_Cli is
@@ -44,7 +46,7 @@ procedure It_Cli is
 
    procedure Usage is
    begin
-      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | mandelbrot | riemann | raw");
+      Put_Line ("usage: it --version | pi | epicycles | lissajous | collatz [n] | mandelbrot | riemann | hopf | raw");
       Set_Exit_Status (Failure);
    end Usage;
 
@@ -309,6 +311,95 @@ begin
             Put_Line ("the steps end on the map (largest miss on the sphere " & E (Worst) & "); it sends i -> 0, -i -> infinity, "
                       & "infinity -> " & F (Apply (Cayley, Infinity).Z.Re, 1) & " and the real line onto the unit circle");
          end;
+      end;
+   elsif Argument (1) = "hopf" then
+      declare
+         use Real_Math;
+         use Riemann;
+         use Hopf;
+         function E (X : Real) return String is
+            S : String (1 .. 30);
+         begin
+            Ada.Long_Float_Text_IO.Put (S, X, Aft => 2, Exp => 3);
+            for I in S'Range loop
+               if S (I) /= ' ' then
+                  return S (I .. S'Last);
+               end if;
+            end loop;
+            return S;
+         end E;
+         Miss_Map, Miss_Torus, Miss_Clifford, Miss_Line, Miss_Circle : Real := 0.0;
+         Lk_One, Lk_Other, Lk_Close : Natural := 0;
+         Seed : Long_Long_Integer := 7;
+         function Rnd return Real is
+         begin
+            Seed := (Seed * 1_103_515_245 + 12_345) mod 2_147_483_648;
+            return Real (Seed) / 2_147_483_648.0;
+         end Rnd;
+         function Random_Point return Vec3 is
+            Z : constant Real := 2.0 * Rnd - 1.0;
+            R : constant Real := Sqrt (Real'Max (0.0, 1.0 - Z * Z));
+            Lon : constant Real := 2.0 * Pi * Rnd;
+         begin
+            return Scale (1.0 / Sqrt (R * R + Z * Z), (R * Cos (Lon), R * Sin (Lon), Z));
+         end Random_Point;
+         N_Inf : constant Boolean := Ring_Point ((0.0, 0.0, 1.0), 0.0, 0.0).Inf;
+      begin
+         Put_Line ("Hopf fibration: (z1, z2) on S3 -> (2 z1 conj z2, |z1|^2 - |z2|^2) on S2; each fibre is a great circle");
+         for Lat in -6 .. 6 loop
+            for Lon in 0 .. 11 loop
+               declare
+                  P : constant Vec3 := From_Lat_Lon (Real (Lat) * Pi / 12.5, Real (Lon) * Pi / 6.0);
+               begin
+                  for K in 0 .. 47 loop
+                     declare
+                        Q : constant Quaternion := Fibre_Point (P, 2.0 * Pi * Real (K) / 48.0);
+                        H : constant Vec3 := Hopf_Map (Q);
+                     begin
+                        Miss_Map := Real'Max (Miss_Map, Sqrt (Norm2 (H - P)));
+                        Miss_Torus := Real'Max (Miss_Torus, abs (Q.W * Q.W + Q.X * Q.X - (1.0 + P.Z) / 2.0));
+                        if Lat = 0 then
+                           Miss_Clifford := Real'Max (Miss_Clifford, abs (Q.W * Q.W + Q.X * Q.X - 0.5) + abs (Q.Y * Q.Y + Q.Z * Q.Z - 0.5));
+                        end if;
+                     end;
+                  end loop;
+               end;
+            end loop;
+         end loop;
+         Put_Line ("the fibre over every point maps back to it (largest miss " & E (Miss_Map) & ")");
+         Put_Line ("fibres over a latitude z lie on the torus |z1|^2 = (1 + z)/2 (largest miss " & E (Miss_Torus)
+                   & "); over the equator on the Clifford torus |z1|^2 = |z2|^2 = 1/2 (" & E (Miss_Clifford) & ")");
+         for K in 1 .. 95 loop
+            declare
+               L : constant Point3 := Ring_Point ((0.0, 0.0, 1.0), 2.0 * Pi * Real (K) / 96.0, 0.0);
+               C : constant Point3 := Ring_Point ((0.0, 0.0, -1.0), 2.0 * Pi * Real (K) / 96.0, 0.0);
+            begin
+               Miss_Line := Real'Max (Miss_Line, abs L.V.Y + abs L.V.Z);
+               Miss_Circle := Real'Max (Miss_Circle, abs (Norm2 (C.V) - 1.0) + abs C.V.X);
+            end;
+         end loop;
+         Put_Line ("projected from (1, 0, 0, 0): the north pole's fibre is the x axis, a line through infinity (off it by "
+                   & E (Miss_Line) & ", at infinity at t = 0: " & (if N_Inf then "yes" else "no")
+                   & "); the south pole's is the unit circle in the yz plane (" & E (Miss_Circle) & ")");
+         for K in 1 .. 300 loop
+            declare
+               L : constant Integer := Linking (Random_Point, Random_Point, Real (K mod 3) * 1.3);
+            begin
+               if L = 1 then
+                  Lk_One := Lk_One + 1;
+               elsif L = Too_Close then
+                  Lk_Close := Lk_Close + 1;
+               else
+                  Lk_Other := Lk_Other + 1;
+               end if;
+            end;
+         end loop;
+         Put_Line ("linking numbers of 300 random pairs of fibres (turns 0, 74.5 and 149 degrees): 1 for" & Lk_One'Image
+                   & ", too close to tell" & Lk_Close'Image & ", anything else" & Lk_Other'Image);
+         Put_Line ("two circles side by side: linking number"
+                   & Integer'Image (Disc_Linking ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0),
+                                                  [for K in Sample_Index => (False, (3.0 + Cos (2.0 * Pi * Real (K) / Real (Lk_Samples)), 0.0,
+                                                                                    Sin (2.0 * Pi * Real (K) / Real (Lk_Samples))))])));
       end;
    elsif Argument (1) = "raw" then
       Raw_Report.Print;

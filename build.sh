@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the Ada core to WebAssembly (AdaWebPack 24, D-006, D-027) and the
 # pages: docs/index.html (hub), docs/pi/index.html (item 1) and
-# docs/epicycles/index.html (item 2), docs/lissajous/index.html (item 3), docs/collatz/index.html (item 4), docs/mandelbrot/index.html (item 5), docs/riemann/index.html (item 6), each self-contained, plus a version.txt
+# docs/epicycles/index.html (item 2), docs/lissajous/index.html (item 3), docs/collatz/index.html (item 4), docs/mandelbrot/index.html (item 5), docs/riemann/index.html (item 6), docs/hopf/index.html (item 7), each self-contained, plus a version.txt
 # beside each (D-005).
 # Never downloads a toolchain (D-016): stops if ADAWEBPACK is missing.
 set -e
@@ -27,22 +27,26 @@ MINOR=$(sed -n 's/.*Version_Minor : constant := \([0-9]*\);.*/\1/p' src/core/ite
 PATCH=$(sed -n 's/.*Version_Patch : constant := \([0-9]*\);.*/\1/p' src/core/iterative_topology.ads)
 SHA=$(git rev-parse --short=7 HEAD 2>/dev/null || echo nogit)
 DIRTY=""
-if [ "$SHA" != nogit ] && [ -n "$(git status --porcelain --untracked-files=no -- . ':!docs/index.html' ':!docs/version.txt' ':!docs/pi/index.html' ':!docs/pi/version.txt' ':!docs/epicycles/index.html' ':!docs/epicycles/version.txt' ':!docs/lissajous/index.html' ':!docs/lissajous/version.txt' ':!docs/collatz/index.html' ':!docs/collatz/version.txt' ':!docs/mandelbrot/index.html' ':!docs/mandelbrot/version.txt' ':!docs/riemann/index.html' ':!docs/riemann/version.txt')" ]; then
+if [ "$SHA" != nogit ] && [ -n "$(git status --porcelain --untracked-files=no -- . ':!docs/index.html' ':!docs/version.txt' ':!docs/pi/index.html' ':!docs/pi/version.txt' ':!docs/epicycles/index.html' ':!docs/epicycles/version.txt' ':!docs/lissajous/index.html' ':!docs/lissajous/version.txt' ':!docs/collatz/index.html' ':!docs/collatz/version.txt' ':!docs/mandelbrot/index.html' ':!docs/mandelbrot/version.txt' ':!docs/riemann/index.html' ':!docs/riemann/version.txt' ':!docs/hopf/index.html' ':!docs/hopf/version.txt')" ]; then
   DIRTY="+"
 fi
 if [ "$PATCH" = 0 ]; then VER="$MAJOR.$MINOR"; else VER="$MAJOR.$MINOR.$PATCH"; fi
 STAMP="v$VER b$(TZ=Europe/Berlin date +%Y%m%d-%H%M) $SHA$DIRTY"
 
 rm -rf obj/wasm
-mkdir -p obj/wasm docs/pi docs/epicycles docs/lissajous docs/collatz docs/mandelbrot docs/riemann
+mkdir -p obj/wasm docs/pi docs/epicycles docs/lissajous docs/collatz docs/mandelbrot docs/riemann docs/hopf
 cd obj/wasm
 FLAGS="-c --target=wasm32 -O2 -gnat2022 -gnatwa -gnatwe -gnatw.X -gnatp --RTS=$RTS"
-for F in iterative_topology.ads real_math.adb polygon_pi.adb polygon_view.adb pi_sound.adb epicycles.adb lissajous.adb collatz.adb mandelbrot.adb riemann.adb host_api-sphere.adb host_api.adb; do
+for F in iterative_topology.ads real_math.adb polygon_pi.adb polygon_view.adb pi_sound.adb epicycles.adb lissajous.adb collatz.adb mandelbrot.adb riemann.adb hopf.adb host_api-sphere.adb host_api-hopf.adb host_api.adb; do
   "$CC" $FLAGS -I../../src/core "../../src/core/$F"
 done
 # memcpy / memmove / memset / memcmp from the AdaWebPack runtime
 ar x "$RTS/adalib/libgnat.a" s-memcop.o s-memmov.o s-memset.o s-memcom.o
-EXPORTS="rs_set_size rs_view rs_home rs_rotate rs_pan rs_zoom_at rs_shapes rs_set_shape rs_shape rs_curves rs_highlight \
+EXPORTS="hf_set_size hf_view hf_home hf_rotate hf_pan hf_zoom_at hf_base_size hf_base_view hf_base_rotate hf_max hf_count hf_add \
+hf_add_ll hf_hit hf_move hf_clear hf_point hf_presets hf_preset hf_last_preset hf_set_latitude hf_latitude \
+hf_per_latitude hf_set_turn hf_turn hf_set_t hf_t hf_set_pair hf_pair hf_linking hf_all_links hf_frame hf_buffer \
+hf_vertex hf_base_frame hf_base_buffer hf_base_vertex \
+rs_set_size rs_view rs_home rs_rotate rs_pan rs_zoom_at rs_shapes rs_set_shape rs_shape rs_curves rs_highlight \
 rs_set_map rs_map rs_set_shift rs_set_turn rs_set_mobius rs_param rs_steps rs_step_kind rs_set_t rs_t rs_preset rs_pick rs_pick_slide \
 rs_pick_abs rs_pick_clear rs_point rs_marker rs_frame rs_buffer rs_vertex \
 md_set_size md_width md_height md_home md_presets md_preset md_pan md_zoom_at md_zoom md_max_zoom \
@@ -76,6 +80,7 @@ python3 tools/embed.py obj/wasm/it.wasm web/lissajous.html docs/lissajous/index.
 python3 tools/embed.py obj/wasm/it.wasm web/collatz.html docs/collatz/index.html "$STAMP"
 python3 tools/embed.py obj/wasm/it.wasm web/mandelbrot.html docs/mandelbrot/index.html "$STAMP"
 python3 tools/embed.py obj/wasm/it.wasm web/riemann.html docs/riemann/index.html "$STAMP"
+python3 tools/embed.py obj/wasm/it.wasm web/hopf.html docs/hopf/index.html "$STAMP"
 python3 tools/embed.py - web/hub.html docs/index.html "$STAMP"
 printf '%s\n' "$STAMP" > docs/version.txt
 printf '%s\n' "$STAMP" > docs/pi/version.txt
@@ -84,5 +89,6 @@ printf '%s\n' "$STAMP" > docs/lissajous/version.txt
 printf '%s\n' "$STAMP" > docs/collatz/version.txt
 printf '%s\n' "$STAMP" > docs/mandelbrot/version.txt
 printf '%s\n' "$STAMP" > docs/riemann/version.txt
+printf '%s\n' "$STAMP" > docs/hopf/version.txt
 touch docs/.nojekyll
-echo "Built docs/index.html and the pi, epicycles, lissajous, collatz, mandelbrot and riemann pages: $STAMP ($(wc -c < obj/wasm/it.wasm) bytes of WebAssembly)"
+echo "Built docs/index.html and the pi, epicycles, lissajous, collatz, mandelbrot, riemann and hopf pages: $STAMP ($(wc -c < obj/wasm/it.wasm) bytes of WebAssembly)"

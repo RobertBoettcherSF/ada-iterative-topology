@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<meta name="stamp" content="__STAMP__">
+<meta name="description" content="The Hopf fibration: every point of the sphere is a circle of the 3-sphere, and any two of those circles are linked. Tap the small sphere to draw rings, play the flow, turn S³. Plain Ada in WebAssembly, step 7 of The Point at Infinity.">
+<title>7 · The Hopf fibration — ada-iterative-topology</title>
+<style>
+/*@shell.css*/
+.presets { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 4px 0 10px; }
+@media (max-width: 599px) { .presets { grid-template-columns: repeat(2, 1fr); } }
+.presets button { padding: 0 6px; line-height: 1.15; }
+.presets button[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.stage { position: relative; background: #05070d; border-radius: 14px; overflow: hidden; border: 1px solid #2a3550; }
+.stage canvas { display: block; touch-action: none; }
+#cv { width: 100%; cursor: grab; }
+#cv:active { cursor: grabbing; }
+#base { position: absolute; left: 8px; bottom: 8px; border-radius: 12px; background: rgba(12,17,30,0.82); box-shadow: 0 0 0 1px #3a4766; cursor: crosshair; }
+.tag { position: absolute; top: 6px; left: 8px; right: 8px; font-size: .8rem; color: #c9d4ee; pointer-events: none; text-shadow: 0 0 3px #000; }
+.btag { position: absolute; left: 14px; font-size: .75rem; color: #c9d4ee; pointer-events: none; text-shadow: 0 0 3px #000; }
+.panel { background: var(--panel); border-radius: 12px; padding: 8px 12px; margin: 10px 0; }
+.panel h2 { font-size: .95rem; margin: 4px 0 6px; color: var(--dim); font-weight: 600; }
+#play.on, #loop[aria-pressed="true"] { border-color: var(--accent); background: #1f4a6e; }
+.ctl { display: grid; grid-template-columns: minmax(64px, auto) 1fr 92px; gap: 8px; align-items: center; margin: 6px 0; }
+.ctl label { font-size: .92rem; }
+.ctl input[type=range] { width: 100%; min-height: 44px; margin: 0; accent-color: var(--accent); }
+input.box { width: 100%; min-height: 44px; border-radius: 8px; border: 1px solid #3a4766; background: #0f1420; color: var(--ink); font: inherit; padding: 0 8px; text-align: right; }
+input.box.bad { border-color: #ff7a7a; }
+.pairrow { display: grid; grid-template-columns: auto 80px auto 80px; gap: 8px; align-items: center; margin: 6px 0; }
+.prow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+.prow .grow { flex: 1 1 160px; }
+.readout { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.readout p { margin: 4px 0; }
+.big { font-size: 1.6rem; font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+.big.no { color: #ffd166; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -2px; margin-right: 4px; border: 1px solid #fff8; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.note { font-size: .85rem; color: var(--dim); margin: 6px 0 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<!--@shell-top.html-->
+<main>
+  <p class="lead" data-t="lead"></p>
+  <div class="presets" id="presets">
+    <button id="home" type="button" data-t="home0"></button>
+    <button type="button" data-preset="0" data-t="p0"></button>
+    <button type="button" data-preset="1" data-t="p1"></button>
+    <button type="button" data-preset="2" data-t="p2"></button>
+    <button type="button" data-preset="3" data-t="p3"></button>
+    <button type="button" data-preset="4" data-t="p4"></button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Hopf fibration"></canvas>
+    <canvas id="base" aria-label="Base sphere"></canvas>
+    <div class="tag" id="tag"></div>
+    <div class="btag" id="btag"></div>
+  </div>
+  <div class="readout" aria-live="polite">
+    <p class="big" id="linked"></p>
+    <p class="mono" id="detail"></p>
+    <div class="pairrow">
+      <label for="ringa" data-t="ringA"></label><input class="box" id="ringa" type="text" inputmode="numeric" autocomplete="off">
+      <label for="ringb" data-t="ringB"></label><input class="box" id="ringb" type="text" inputmode="numeric" autocomplete="off">
+    </div>
+    <p class="note" id="allpairs"></p>
+  </div>
+  <div class="panel">
+    <h2 data-t="ringsHead"></h2>
+    <div class="ctl"><label for="lat" data-t="latLabel"></label><input type="range" id="lat" min="-85" max="85" step="5"><input class="box" id="latb" type="text" inputmode="decimal" autocomplete="off" aria-label="latitude"></div>
+    <div class="ctl"><label for="nr" data-t="nLabel"></label><input type="range" id="nr" min="1" max="48" step="1"><input class="box" id="nrb" type="text" inputmode="numeric" autocomplete="off" aria-label="rings"></div>
+    <div class="ctl"><label for="turn" data-t="turnLabel"></label><input type="range" id="turn" min="0" max="355" step="5"><input class="box" id="turnb" type="text" inputmode="decimal" autocomplete="off" aria-label="rotation"></div>
+    <div class="prow"><button id="clear" type="button" data-t="clear"></button><span class="grow note" id="count"></span></div>
+  </div>
+  <div class="panel">
+    <h2 data-t="flowHead"></h2>
+    <div class="ctl"><label for="tt" data-t="tLabel"></label><input type="range" id="tt" min="0" max="100" step="1"><input class="box" id="ttb" type="text" inputmode="numeric" autocomplete="off" aria-label="t %"></div>
+    <div class="prow"><button id="play" type="button"></button><button id="loop" type="button" aria-pressed="true"></button><span class="grow note" id="step"></span></div>
+  </div>
+  <p class="note" data-t="howTo"></p>
+  <details>
+    <summary data-t="foldTitle"></summary>
+    <div data-th="foldBody"></div>
+  </details>
+</main>
+<footer>
+  <p><a href="../" data-t="home"></a> · <a href="https://github.com/RobertBoettcherSF/ada-iterative-topology">GitHub</a></p>
+  <p data-th="credit"></p>
+  <p class="stamp">Stamp: <span class="stamp-text"></span></p>
+</footer>
+<!--@shell-modal.html-->
+<script>
+"use strict";
+const WIKI = '<a href="https://en.wikipedia.org/wiki/Hopf_fibration">Hopf fibration</a>, <a href="https://en.wikipedia.org/wiki/3-sphere">3-sphere</a>, <a href="https://en.wikipedia.org/wiki/Clifford_torus">Clifford torus</a>, <a href="https://en.wikipedia.org/wiki/Linking_number">Linking number</a>, <a href="https://en.wikipedia.org/wiki/Stereographic_projection">Stereographic projection</a>';
+const PAGE = { id: "hopf", path: "hopf/", strings: {
+  "en-GB": {
+    title: "7 · The Hopf fibration",
+    lead: "The 3-sphere S³ is made of circles, one for every point of the ordinary sphere S². Tap the small sphere to place points; each one draws its circle of S³, shown in our space by stereographic projection. Any two of these circles are linked like two rings of a chain.",
+    home0: "⌂ Home", p0: "Latitude → torus", p1: "Nested tori", p2: "Great circle → Clifford torus", p3: "Random: all linked", p4: "North pole → a line",
+    ringA: "Ring A", ringB: "Ring B",
+    yes: "Linked? Yes · linking number {n}", no: "Linked? No · linking number {n}", close: "Linked? Too close to tell", nopair: "Linked? Place two points",
+    detail: "Ring {a} over latitude {la}°, longitude {lo}° · ring {b} over {lb}°, {ob}°",
+    allPairs: "All {p} pairs among the first {k} rings: {l} linked once.",
+    allClose: " {c} too close to tell.",
+    ringsHead: "Rings", latLabel: "Latitude (°)", nLabel: "Rings", turnLabel: "Turn S³ (°)", clear: "Clear rings",
+    count: "{n} rings of at most {m}. Tap the small sphere to add one, drag a point to move it.", full: "64 rings is the most; clear some first.",
+    flowHead: "Flow", tLabel: "Flow (%)", loop: "Loop", play: "▶ Play", again: "↺ Again", pause: "❚❚ Pause",
+    flowNote: "The points turn half round the sphere; their rings slide through each other and stay linked.",
+    tag: "S³ projected into space · the pole (1, 0, 0, 0) is at infinity", btag: "S² · tap to add",
+    howTo: "Drag to turn the view, pinch or scroll to zoom; with a mouse, hold the right button to move it. Tap a ring to pick it for Linked?. On the small sphere: tap to add a ring, drag a point to move it, drag elsewhere to turn it. Keys: arrows turn, + and − zoom, 0 goes home. With Loop on, the flow plays forward and back until you pause it; moving its slider pauses it too, and Play goes on from there.",
+    foldTitle: "How it works: formulas and engineering", home: "All steps",
+    loadError: "The Ada core did not load:",
+    foldBody: "<p>Write a point of S³ as two complex numbers (z₁, z₂) with |z₁|² + |z₂|² = 1. The Hopf map sends it to <code>(2 z₁ z̄₂, |z₁|² − |z₂|²)</code>, a point of the unit sphere S². Multiplying both numbers by e<sup>it</sup> does not change the image, so the points over one point of S² form a great circle of S³: its fibre. Over a latitude the fibres fill a torus with |z₁|² = (1 + z)/2; over the equator it is the Clifford torus |z₁|² = |z₂|² = ½.</p><p>To see S³ we project it from (1, 0, 0, 0) into space, (x, y, z) / (1 − w): circles stay circles, except the one through the pole, which becomes a straight line through infinity. “Turn S³” turns the 3-sphere in the (w, y) plane before projecting, so a different circle runs through infinity. The flow turns the base points half round the x axis of S².</p><p>Linked? is computed in Ada: the circle of ring A spans a flat disc, and we count, with signs, how often ring B passes through it (Hopf rings give 1). Everything uses plain Ada with 64-bit floating point and only + − × ÷ (our own square root, sine and arctan), so the browser and the native program give the same numbers; a test compares them. The view is a parallel projection; parts of rings farther back are fainter. After “Tap for sound” a quiet tone follows the height of the point you place or move.</p>",
+    credit: "Step 7 of the mathematical arc of the Manim video “The Point at Infinity”. Background (paraphrased, not copied): Wikipedia, " + WIKI + ". Written by an AI coding bot (Grok Bot) for Robert Boettcher; MIT licence.",
+  },
+  de: {
+    title: "7 · Die Hopf-Faserung",
+    lead: "Die 3-Sphäre S³ besteht aus Kreisen, einem für jeden Punkt der gewöhnlichen Kugel S². Tippe auf die kleine Kugel, um Punkte zu setzen; jeder zeichnet seinen Kreis der S³, durch stereografische Projektion in unseren Raum gebracht. Je zwei dieser Kreise sind verschlungen wie zwei Glieder einer Kette.",
+    home0: "⌂ Start", p0: "Breitenkreis → Torus", p1: "Verschachtelte Tori", p2: "Großkreis → Clifford-Torus", p3: "Zufall: alle verschlungen", p4: "Nordpol → eine Gerade",
+    ringA: "Ring A", ringB: "Ring B",
+    yes: "Verschlungen? Ja · Verschlingungszahl {n}", no: "Verschlungen? Nein · Verschlingungszahl {n}", close: "Verschlungen? Zu nah zum Entscheiden", nopair: "Verschlungen? Setze zwei Punkte",
+    detail: "Ring {a} über Breite {la}°, Länge {lo}° · Ring {b} über {lb}°, {ob}°",
+    allPairs: "Alle {p} Paare unter den ersten {k} Ringen: {l} einmal verschlungen.",
+    allClose: " {c} zu nah zum Entscheiden.",
+    ringsHead: "Ringe", latLabel: "Breite (°)", nLabel: "Ringe", turnLabel: "S³ drehen (°)", clear: "Ringe löschen",
+    count: "{n} Ringe von höchstens {m}. Tippe auf die kleine Kugel für einen neuen, ziehe einen Punkt, um ihn zu verschieben.", full: "64 Ringe sind das Maximum; lösche zuerst welche.",
+    flowHead: "Fluss", tLabel: "Fluss (%)", loop: "Schleife", play: "▶ Abspielen", again: "↺ Noch mal", pause: "❚❚ Pause",
+    flowNote: "Die Punkte drehen sich halb um die Kugel; ihre Ringe gleiten durcheinander und bleiben verschlungen.",
+    tag: "S³ in den Raum projiziert · der Pol (1, 0, 0, 0) liegt im Unendlichen", btag: "S² · tippen zum Setzen",
+    howTo: "Ziehen dreht die Ansicht, Zwei-Finger-Zoom oder Mausrad zoomt; mit der Maus verschiebt die rechte Taste sie. Tippe auf einen Ring, um ihn für „Verschlungen?“ zu wählen. Auf der kleinen Kugel: tippen setzt einen Ring, einen Punkt ziehen verschiebt ihn, anderswo ziehen dreht sie. Tasten: Pfeile drehen, + und − zoomen, 0 zum Start. Mit „Schleife“ läuft der Fluss hin und zurück, bis du anhältst; sein Regler hält ihn ebenfalls an, und Abspielen macht dort weiter.",
+    foldTitle: "So funktioniert es: Formeln und Technik", home: "Alle Schritte",
+    loadError: "Der Ada-Kern wurde nicht geladen:",
+    foldBody: "<p>Schreibe einen Punkt der S³ als zwei komplexe Zahlen (z₁, z₂) mit |z₁|² + |z₂|² = 1. Die Hopf-Abbildung schickt ihn nach <code>(2 z₁ z̄₂, |z₁|² − |z₂|²)</code>, einem Punkt der Einheitskugel S². Multipliziert man beide Zahlen mit e<sup>it</sup>, ändert sich das Bild nicht; die Punkte über einem Punkt der S² bilden also einen Großkreis der S³, seine Faser. Über einem Breitenkreis füllen die Fasern einen Torus mit |z₁|² = (1 + z)/2; über dem Äquator ist es der Clifford-Torus |z₁|² = |z₂|² = ½.</p><p>Um S³ zu sehen, projizieren wir sie von (1, 0, 0, 0) aus in den Raum, (x, y, z) / (1 − w): Kreise bleiben Kreise, außer dem durch den Pol, der zu einer Geraden durch das Unendliche wird. „S³ drehen“ dreht die 3-Sphäre vor der Projektion in der (w, y)-Ebene, sodass ein anderer Kreis durch das Unendliche läuft. Der Fluss dreht die Basispunkte halb um die x-Achse der S².</p><p>„Verschlungen?“ wird in Ada berechnet: Der Kreis von Ring A spannt eine ebene Scheibe auf, und wir zählen mit Vorzeichen, wie oft Ring B sie durchstößt (Hopf-Ringe ergeben 1). Alles läuft in Plain Ada mit 64-Bit-Gleitkomma und nur + − × ÷ (eigene Wurzel, Sinus und Arcustangens), daher liefern Browser und natives Programm dieselben Zahlen; ein Test vergleicht sie. Die Ansicht ist eine Parallelprojektion; weiter hinten liegende Ringteile sind blasser. Nach „Für Ton tippen“ folgt ein leiser Ton der Höhe des Punkts, den du setzt oder verschiebst.</p>",
+    credit: "Schritt 7 des mathematischen Bogens aus dem Manim-Video „The Point at Infinity“. Hintergrund (sinngemäß, nicht kopiert): Wikipedia, " + WIKI + ". Geschrieben von einem KI-Programmier-Bot (Grok Bot) für Robert Boettcher; MIT-Lizenz.",
+  },
+  es: {
+    title: "7 · La fibración de Hopf",
+    lead: "La 3-esfera S³ está hecha de círculos, uno por cada punto de la esfera corriente S². Toca la esfera pequeña para poner puntos; cada uno dibuja su círculo de S³, llevado a nuestro espacio por proyección estereográfica. Dos cualesquiera de estos círculos están enlazados como dos eslabones de una cadena.",
+    home0: "⌂ Inicio", p0: "Paralelo → toro", p1: "Toros anidados", p2: "Círculo máximo → toro de Clifford", p3: "Al azar: todos enlazados", p4: "Polo norte → una recta",
+    ringA: "Anillo A", ringB: "Anillo B",
+    yes: "¿Enlazados? Sí · número de enlace {n}", no: "¿Enlazados? No · número de enlace {n}", close: "¿Enlazados? Demasiado cerca para saberlo", nopair: "¿Enlazados? Pon dos puntos",
+    detail: "Anillo {a} sobre latitud {la}°, longitud {lo}° · anillo {b} sobre {lb}°, {ob}°",
+    allPairs: "Los {p} pares entre los primeros {k} anillos: {l} enlazados una vez.",
+    allClose: " {c} demasiado cerca para saberlo.",
+    ringsHead: "Anillos", latLabel: "Latitud (°)", nLabel: "Anillos", turnLabel: "Girar S³ (°)", clear: "Borrar anillos",
+    count: "{n} anillos de {m} como máximo. Toca la esfera pequeña para añadir uno, arrastra un punto para moverlo.", full: "64 anillos es el máximo; borra algunos antes.",
+    flowHead: "Flujo", tLabel: "Flujo (%)", loop: "Bucle", play: "▶ Reproducir", again: "↺ Otra vez", pause: "❚❚ Pausa",
+    flowNote: "Los puntos dan media vuelta a la esfera; sus anillos se deslizan unos a través de otros y siguen enlazados.",
+    tag: "S³ proyectada en el espacio · el polo (1, 0, 0, 0) está en el infinito", btag: "S² · toca para añadir",
+    howTo: "Arrastra para girar la vista, pellizca o usa la rueda para ampliar; con ratón, el botón derecho la desplaza. Toca un anillo para elegirlo en ¿Enlazados?. En la esfera pequeña: toca para añadir un anillo, arrastra un punto para moverlo, arrastra en otro sitio para girarla. Teclas: flechas giran, + y − amplían, 0 vuelve al inicio. Con Bucle, el flujo va y vuelve hasta que lo pausas; mover su control también lo pausa, y Reproducir sigue desde ahí.",
+    foldTitle: "Cómo funciona: fórmulas e ingeniería", home: "Todos los pasos",
+    loadError: "El núcleo Ada no se cargó:",
+    foldBody: "<p>Escribe un punto de S³ como dos números complejos (z₁, z₂) con |z₁|² + |z₂|² = 1. La aplicación de Hopf lo lleva a <code>(2 z₁ z̄₂, |z₁|² − |z₂|²)</code>, un punto de la esfera unidad S². Multiplicar ambos números por e<sup>it</sup> no cambia la imagen, así que los puntos sobre un punto de S² forman un círculo máximo de S³: su fibra. Sobre un paralelo las fibras llenan un toro con |z₁|² = (1 + z)/2; sobre el ecuador es el toro de Clifford |z₁|² = |z₂|² = ½.</p><p>Para ver S³ la proyectamos desde (1, 0, 0, 0) al espacio, (x, y, z) / (1 − w): los círculos siguen siendo círculos, salvo el que pasa por el polo, que se vuelve una recta que pasa por el infinito. «Girar S³» gira la 3-esfera en el plano (w, y) antes de proyectar, de modo que otro círculo pasa por el infinito. El flujo gira los puntos base media vuelta alrededor del eje x de S².</p><p>¿Enlazados? se calcula en Ada: el círculo del anillo A delimita un disco plano y contamos, con signo, cuántas veces lo atraviesa el anillo B (los anillos de Hopf dan 1). Todo usa Ada simple con coma flotante de 64 bits y solo + − × ÷ (nuestras propias raíz, seno y arcotangente), así que el navegador y el programa nativo dan los mismos números; una prueba los compara. La vista es una proyección paralela; las partes de los anillos más lejanas se ven más tenues. Tras «Toca para activar el sonido», un tono suave sigue la altura del punto que pones o mueves.</p>",
+    credit: "Paso 7 del arco matemático del vídeo de Manim «The Point at Infinity». Contexto (parafraseado, no copiado): Wikipedia, " + WIKI + ". Escrito por un bot de programación de IA (Grok Bot) para Robert Boettcher; licencia MIT.",
+  },
+  fr: {
+    title: "7 · La fibration de Hopf",
+    lead: "La 3-sphère S³ est faite de cercles, un pour chaque point de la sphère ordinaire S². Touchez la petite sphère pour poser des points ; chacun trace son cercle de S³, ramené dans notre espace par projection stéréographique. Deux quelconques de ces cercles sont enlacés comme deux maillons d’une chaîne.",
+    home0: "⌂ Accueil", p0: "Parallèle → tore", p1: "Tores emboîtés", p2: "Grand cercle → tore de Clifford", p3: "Au hasard : tous enlacés", p4: "Pôle nord → une droite",
+    ringA: "Anneau A", ringB: "Anneau B",
+    yes: "Enlacés ? Oui · enlacement {n}", no: "Enlacés ? Non · enlacement {n}", close: "Enlacés ? Trop proches pour le dire", nopair: "Enlacés ? Posez deux points",
+    detail: "Anneau {a} au-dessus de la latitude {la}°, longitude {lo}° · anneau {b} au-dessus de {lb}°, {ob}°",
+    allPairs: "Les {p} paires parmi les {k} premiers anneaux : {l} enlacées une fois.",
+    allClose: " {c} trop proches pour le dire.",
+    ringsHead: "Anneaux", latLabel: "Latitude (°)", nLabel: "Anneaux", turnLabel: "Tourner S³ (°)", clear: "Effacer les anneaux",
+    count: "{n} anneaux sur {m} au plus. Touchez la petite sphère pour en ajouter un, faites glisser un point pour le déplacer.", full: "64 anneaux au plus ; effacez-en d’abord.",
+    flowHead: "Flot", tLabel: "Flot (%)", loop: "Boucle", play: "▶ Lecture", again: "↺ Encore", pause: "❚❚ Pause",
+    flowNote: "Les points font un demi-tour de la sphère ; leurs anneaux glissent les uns à travers les autres et restent enlacés.",
+    tag: "S³ projetée dans l’espace · le pôle (1, 0, 0, 0) est à l’infini", btag: "S² · touchez pour ajouter",
+    howTo: "Glissez pour tourner la vue, pincez ou utilisez la molette pour zoomer ; à la souris, le bouton droit la déplace. Touchez un anneau pour le choisir dans Enlacés ?. Sur la petite sphère : touchez pour ajouter un anneau, faites glisser un point pour le déplacer, glissez ailleurs pour la tourner. Touches : flèches pour tourner, + et − pour zoomer, 0 pour revenir. Avec « Boucle », le flot va et revient jusqu’à la pause ; déplacer son curseur le met aussi en pause, et Lecture reprend de là.",
+    foldTitle: "Comment ça marche : formules et technique", home: "Toutes les étapes",
+    loadError: "Le cœur Ada ne s’est pas chargé :",
+    foldBody: "<p>Écrivez un point de S³ comme deux nombres complexes (z₁, z₂) avec |z₁|² + |z₂|² = 1. L’application de Hopf l’envoie en <code>(2 z₁ z̄₂, |z₁|² − |z₂|²)</code>, un point de la sphère unité S². Multiplier les deux nombres par e<sup>it</sup> ne change pas l’image : les points au-dessus d’un point de S² forment un grand cercle de S³, sa fibre. Au-dessus d’un parallèle, les fibres remplissent un tore où |z₁|² = (1 + z)/2 ; au-dessus de l’équateur, c’est le tore de Clifford |z₁|² = |z₂|² = ½.</p><p>Pour voir S³, on la projette depuis (1, 0, 0, 0) dans l’espace, (x, y, z) / (1 − w) : les cercles restent des cercles, sauf celui qui passe par le pôle, qui devient une droite passant par l’infini. « Tourner S³ » fait tourner la 3-sphère dans le plan (w, y) avant la projection, si bien qu’un autre cercle passe par l’infini. Le flot fait faire un demi-tour aux points de base autour de l’axe x de S².</p><p>Enlacés ? est calculé en Ada : le cercle de l’anneau A borde un disque plat, et l’on compte, avec signe, combien de fois l’anneau B le traverse (les anneaux de Hopf donnent 1). Tout est en Ada simple, en virgule flottante 64 bits avec seulement + − × ÷ (nos propres racine, sinus et arctangente), si bien que le navigateur et le programme natif donnent les mêmes nombres ; un test les compare. La vue est une projection parallèle ; les parties d’anneaux plus loin sont plus pâles. Après « Touchez pour le son », un son doux suit la hauteur du point que vous posez ou déplacez.</p>",
+    credit: "Étape 7 de l’arc mathématique de la vidéo Manim « The Point at Infinity ». Contexte (paraphrasé, non copié) : Wikipédia, " + WIKI + ". Écrit par un bot de programmation IA (Grok Bot) pour Robert Boettcher ; licence MIT.",
+  },
+}, settings: () => (window.HF && HF.ready ? { count: HF.e.hf_count(), preset: HF.e.hf_last_preset(), latitude: HF.e.hf_latitude(), per_latitude: HF.e.hf_per_latitude(),
+    turn: HF.e.hf_turn(), t: HF.e.hf_t(), pair: [HF.e.hf_pair(0), HF.e.hf_pair(1)], linking: HF.e.hf_linking(), all_links: HF.links,
+    view: Array.from({ length: 8 }, (_, i) => HF.e.hf_view(i)), base_view: Array.from({ length: 3 }, (_, i) => HF.e.hf_base_view(i)),
+    vertices: HF.verts, base_vertices: HF.bverts, size: [cv.width, cv.height], base_size: bc.width, playing: !!HF.anim, loop: HF.loop, direction: HF.dir, voice: !!HF.voice } : {}) };
+</script>
+<script>
+/*@shell.js*/
+</script>
+<script>
+"use strict";
+const WASM_B64 = "__WASM_BASE64__";
+const HF = { loop: true, dir: 1, ready: false, e: null, rs: 1, dirty: true, verts: 0, bverts: 0, anim: null, voice: null, notes: 0, lastHz: 0,
+  menus: 0, adds: 0, moves: 0, ringTaps: 0, draws: 0, lines: null, layers: null, links: null, linksAt: -1e9, linksDirty: true, full: false };
+window.HF = HF;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const bc = document.getElementById("base"), bctx = bc.getContext("2d");
+const $ = (id) => document.getElementById(id);
+function fmt(s, vars) { return s.replace(/\{(\w+)\}/g, (_, k) => vars[k]); }
+function isPhone() { return matchMedia("(max-width: 599px)").matches; }
+function ls() { return isPhone() ? 1.5 : 1; }
+function lw(css) { return Math.max(css * ls(), 1) * HF.rs; }
+function num(x, d) { return x.toLocaleString(lang, { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"); }
+function deg(cd) { return Math.round(cd / 100).toLocaleString(lang).replace("-", "−"); }
+
+// ---- colours: hue from the longitude, lighter toward the north ---------------------
+function ringColour(i, alpha) {
+  const e = HF.e, hue = e.hf_point(i, 3) / 100, z = e.hf_point(i, 2) / 10000;
+  return "hsla(" + hue.toFixed(1) + ",95%," + (60 + 12 * z).toFixed(1) + "%," + alpha + ")";
+}
+const BAND_ALPHA = [1, 0.82, 0.55, 0.32];
+
+// ---- the 3D view -------------------------------------------------------------------
+function draw() {
+  const e = HF.e, W = cv.width, H = cv.height;
+  const n = e.hf_frame(); HF.verts = n;
+  const buf = new Int32Array(e.memory.buffer, e.hf_buffer(), n * 3);
+  const groups = new Map(), counts = {};
+  let px = 0, py = 0;
+  for (let i = 0; i < n; i++) {
+    const x = buf[3 * i] / 16, y = buf[3 * i + 1] / 16, f = buf[3 * i + 2];
+    if (!(f & 1)) {
+      const band = (f >> 1) & 3, layer = (f >> 3) & 7, ring = f >> 8;
+      const key = layer + "/" + band + "/" + (layer === 1 ? ring : 0);
+      let g = groups.get(key);
+      if (!g) { g = { layer, band, ring, path: new Path2D(), last: -2 }; groups.set(key, g); }
+      if (g.last !== i - 1) g.path.moveTo(px, py);
+      g.path.lineTo(x, y); g.last = i;
+      counts[layer] = (counts[layer] || 0) + 1;
+    }
+    px = x; py = y;
+  }
+  HF.layers = counts;
+  ctx.fillStyle = "#05070d"; ctx.fillRect(0, 0, W, H);
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const a = e.hf_pair(0), b = e.hf_pair(1);
+  const ringW = 2.6, pairW = 4.2;
+  for (let band = 3; band >= 0; band--) {
+    for (const g of groups.values()) if (g.band === band) {
+      if (g.layer === 0) { ctx.strokeStyle = "rgba(150,178,230," + (0.10 + 0.16 * (3 - band) / 3).toFixed(3) + ")"; ctx.lineWidth = lw(1); }
+      else {
+        const hl = g.ring === a || g.ring === b;
+        ctx.strokeStyle = ringColour(g.ring, BAND_ALPHA[band]); ctx.lineWidth = lw(hl ? pairW : ringW);
+      }
+      ctx.stroke(g.path);
+    }
+  }
+  HF.lines = { ring: lw(ringW) / HF.rs, pair: lw(pairW) / HF.rs, ghost: lw(1) / HF.rs };
+  drawBase();
+  HF.draws++; HF.dirty = false;
+}
+
+// ---- the small base sphere -----------------------------------------------------------
+function drawBase() {
+  const e = HF.e, S = bc.width;
+  const n = e.hf_base_frame(); HF.bverts = n;
+  const buf = new Int32Array(e.memory.buffer, e.hf_base_buffer(), n * 3);
+  bctx.clearRect(0, 0, S, S);
+  const r = e.hf_base_view(2) / 16, c = S / 2;
+  const gr = bctx.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.05, c, c, r);
+  gr.addColorStop(0, "rgba(70,95,150,0.65)"); gr.addColorStop(0.7, "rgba(30,44,80,0.65)"); gr.addColorStop(1, "rgba(16,24,46,0.8)");
+  bctx.fillStyle = gr; bctx.beginPath(); bctx.arc(c, c, r, 0, 2 * Math.PI); bctx.fill();
+  bctx.lineJoin = "round"; bctx.lineCap = "round";
+  const paths = new Map();
+  let px = 0, py = 0;
+  for (let i = 0; i < n; i++) {
+    const x = buf[3 * i] / 16, y = buf[3 * i + 1] / 16, f = buf[3 * i + 2];
+    if (!(f & 1)) {
+      const key = ((f >> 2) & 15) + "/" + ((f >> 1) & 1);
+      let g = paths.get(key);
+      if (!g) { g = { layer: (f >> 2) & 15, hidden: (f >> 1) & 1, path: new Path2D(), last: -2 }; paths.set(key, g); }
+      if (g.last !== i - 1) g.path.moveTo(px, py);
+      g.path.lineTo(x, y); g.last = i;
+    }
+    px = x; py = y;
+  }
+  for (const hidden of [1, 0]) for (const g of paths.values()) if (g.hidden === hidden) {
+    const st = g.layer === 1 ? [hidden ? "rgba(143,182,255,0.22)" : "rgba(143,182,255,0.85)", 1.4]
+      : g.layer === 2 ? [hidden ? "rgba(255,240,180,0.25)" : "rgba(255,240,180,0.85)", 1.6]
+      : [hidden ? "rgba(150,178,230,0.10)" : "rgba(150,178,230,0.35)", 0.9];
+    bctx.strokeStyle = st[0]; bctx.lineWidth = lw(st[1]); bctx.stroke(g.path);
+  }
+  bctx.strokeStyle = "rgba(160,190,255,0.55)"; bctx.lineWidth = lw(1); bctx.beginPath(); bctx.arc(c, c, r, 0, 2 * Math.PI); bctx.stroke();
+  const a = e.hf_pair(0), b = e.hf_pair(1), dot = 3.4 * ls() * HF.rs;
+  for (const hidden of [1, 0]) for (let i = 0; i < e.hf_count(); i++) {
+    if (e.hf_point(i, 8) !== hidden) continue;
+    const x = e.hf_point(i, 6) / 16, y = e.hf_point(i, 7) / 16;
+    bctx.fillStyle = ringColour(i, hidden ? 0.35 : 1);
+    bctx.beginPath(); bctx.arc(x, y, dot, 0, 2 * Math.PI); bctx.fill();
+    if (i === a || i === b) { bctx.strokeStyle = hidden ? "rgba(255,255,255,0.4)" : "#fff"; bctx.lineWidth = lw(1.6); bctx.beginPath(); bctx.arc(x, y, dot + lw(2.2), 0, 2 * Math.PI); bctx.stroke(); }
+  }
+  HF.lines.dot = dot / HF.rs;
+}
+
+// ---- sound: one quiet sine voice, peak 0.008; pitch follows the height -------------
+const PEAK = 0.008;
+function soundReady() { return soundOn && !document.hidden && AUDIO.test && AUDIO.ctx && AUDIO.ctx.state === "running"; }
+let fadeTimer = 0;
+function glide(hz, hold) {
+  if (!soundReady()) return;
+  const c = AUDIO.ctx, t0 = c.currentTime;
+  if (!HF.voice) {
+    playbackSession();
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine"; o.frequency.value = hz; g.gain.value = 0.0001;
+    o.connect(g); g.connect(AUDIO.master); o.start();
+    HF.voice = { o, g, peak: PEAK };
+    HF.notes++; AUDIO.last = "note"; AUDIO.count++;
+  }
+  const { o, g } = HF.voice;
+  o.frequency.setTargetAtTime(hz, t0, 0.03);
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.linearRampToValueAtTime(PEAK, t0 + 0.04);
+  HF.lastHz = hz;
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => stopVoice(true), hold || 350);
+}
+function stopVoice(slow) {
+  if (!HF.voice) return;
+  const t0 = AUDIO.ctx.currentTime, { o, g } = HF.voice, f = slow ? 0.9 : 0.3;
+  g.gain.cancelScheduledValues(t0); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + f); o.stop(t0 + f + 0.05);
+  HF.voice = null;
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopVoice(); });
+function pointNote(i, hold) { if (i >= 0 && i < HF.e.hf_count()) glide(HF.e.hf_point(i, 9) / 1000, hold); }
+
+// ---- text ----------------------------------------------------------------------------
+function allLinks(force) {
+  const now = performance.now();
+  if (force || HF.linksDirty && now - HF.linksAt > 250) {
+    const e = HF.e, p = e.hf_all_links(0);
+    HF.links = { pairs: p, once: e.hf_all_links(1), close: e.hf_all_links(2), of: Math.min(16, e.hf_count()) };
+    HF.linksAt = now; HF.linksDirty = false;
+  }
+  return HF.links;
+}
+function refreshText() {
+  const e = HF.e, a = e.hf_pair(0), b = e.hf_pair(1), lk = e.hf_linking(), n = e.hf_count();
+  const big = $("linked");
+  if (lk === -99) { big.className = "big no"; big.textContent = t("nopair"); $("detail").textContent = ""; }
+  else {
+    big.className = lk === -98 || lk === 0 ? "big no" : "big";
+    big.textContent = lk === -98 ? t("close") : fmt(t(lk === 0 ? "no" : "yes"), { n: String(lk).replace("-", "−") });
+    $("detail").textContent = fmt(t("detail"), { a: a + 1, b: b + 1, la: deg(e.hf_point(a, 4)), lo: deg(e.hf_point(a, 5)), lb: deg(e.hf_point(b, 4)), ob: deg(e.hf_point(b, 5)) });
+  }
+  if (document.activeElement !== $("ringa")) $("ringa").value = a >= 0 ? a + 1 : "";
+  if (document.activeElement !== $("ringb")) $("ringb").value = b >= 0 ? b + 1 : "";
+  const L = allLinks(false);
+  $("allpairs").textContent = L && L.pairs > 0 ? fmt(t("allPairs"), { p: L.pairs, k: L.of, l: L.once }) + (L.close ? fmt(t("allClose"), { c: L.close }) : "") : "";
+  $("count").textContent = HF.full ? t("full") : fmt(t("count"), { n, m: e.hf_max() });
+  const k = e.hf_last_preset();
+  document.querySelectorAll("[data-preset]").forEach((btn) => btn.setAttribute("aria-pressed", String(Number(btn.dataset.preset) === k)));
+  $("lat").value = e.hf_latitude(); $("nr").value = e.hf_per_latitude(); $("turn").value = Math.min(355, e.hf_turn());
+  if (document.activeElement !== $("latb")) $("latb").value = String(e.hf_latitude()).replace("-", "−") + "°";
+  if (document.activeElement !== $("nrb")) $("nrb").value = e.hf_per_latitude();
+  if (document.activeElement !== $("turnb")) $("turnb").value = e.hf_turn() + "°";
+  const T = e.hf_t();
+  if (document.activeElement !== $("ttb")) $("ttb").value = Math.round(T / 100);
+  $("tt").value = Math.round(T / 100);
+  const pl = $("play");
+  pl.disabled = n === 0; pl.classList.toggle("on", !!HF.anim);
+  pl.textContent = HF.anim ? t("pause") : T >= 10000 && !HF.loop ? t("again") : t("play");
+  const lb = $("loop"); lb.textContent = "🔁 " + t("loop"); lb.setAttribute("aria-pressed", String(HF.loop));
+  $("step").textContent = t("flowNote");
+  $("tag").textContent = t("tag"); $("btag").textContent = t("btag");
+}
+PAGE.onLang = () => { if (HF.ready) { refreshText(); HF.dirty = true; } };
+
+// ---- number boxes: parse, clamp, round to the slider's step --------------------------
+function parseNum(s) {
+  s = String(s).trim().replace(/[−–]/g, "-").replace(/\s/g, "").replace(/°$/, "").replace(/%$/, "");
+  if (/^-?\d{1,3}(\.\d{3})*,\d+$/.test(s)) s = s.replace(/\./g, "").replace(",", ".");
+  else s = s.replace(",", ".");
+  if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s)) return NaN;
+  return Number(s);
+}
+function snap(v, lo, hi, step) { return Math.min(hi, Math.max(lo, Math.round(v / step) * step)); }
+function wireBox(box, apply) {
+  const go = () => { const ok = apply(box.value); box.classList.toggle("bad", !ok); if (!ok) setTimeout(() => box.classList.remove("bad"), 1200); changed(); };
+  box.addEventListener("change", go);
+  box.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); go(); box.blur(); } });
+}
+
+// ---- actions ---------------------------------------------------------------------------
+function changed() { HF.dirty = true; refreshText(); }
+function pointsChanged() { HF.linksDirty = true; HF.full = false; changed(); }
+function setT(T) { HF.e.hf_set_t(Math.max(0, Math.min(10000, Math.round(T)))); changed(); }
+function setLatitude(lat, n) {
+  const ok = HF.e.hf_set_latitude(lat, n) === 0;
+  if (ok) { event("latitude", { lat, n }); pointNote(0, 500); }
+  pointsChanged(); return ok;
+}
+function setTurn(d) { const ok = HF.e.hf_set_turn(d) === 0; if (ok) event("turn", { deg: d }); changed(); return ok; }
+// The flow: like Riemann v0.6.1, 1,650 ms each way, a 600 ms hold, and Loop repeats it.
+const STEP_MS = 1650, HOLD_MS = 600;
+function smooth(f) { return f * f * (3 - 2 * f); }
+function unsmooth(y) { return 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3); }
+function startLeg(dir) {
+  const g0 = unsmooth(Math.max(0, Math.min(1, HF.e.hf_t() / 10000))), span = dir > 0 ? 1 - g0 : g0;
+  HF.anim = { leg: dir, t0: performance.now(), g0, dur: STEP_MS * span + 1, hold: 0 };
+  HF.dir = dir;
+}
+function play(fromStart) {
+  const e = HF.e;
+  if (e.hf_count() === 0) return;
+  if (fromStart) { e.hf_set_t(0); HF.dir = 1; }
+  if (reducedMotion()) {
+    const T = fromStart || e.hf_t() < 10000 ? 10000 : 0;
+    setT(T); HF.dir = 1; pointNote(e.hf_pair(0), 600); event("play", { reduced: true, t: T }); return;
+  }
+  let dir = HF.dir;
+  if (dir > 0 && e.hf_t() >= 10000) { if (HF.loop) dir = -1; else e.hf_set_t(0); }
+  else if (dir < 0 && e.hf_t() <= 0) dir = 1;
+  startLeg(dir);
+  event("play", { dir, loop: HF.loop });
+  changed();
+}
+function stopAnim() { if (HF.anim) { HF.anim = null; changed(); } }
+function stepAnim(now) {
+  const a = HF.anim, e = HF.e;
+  if (a.hold) {
+    if (!HF.loop) { HF.anim = null; changed(); }
+    else if (now >= a.hold) startLeg(-a.leg);
+    return;
+  }
+  const u = Math.min(1, (now - a.t0) / a.dur);
+  const g = a.leg > 0 ? a.g0 + (1 - a.g0) * u : a.g0 * (1 - u);
+  e.hf_set_t(u >= 1 ? (a.leg > 0 ? 10000 : 0) : Math.round(10000 * smooth(g)));
+  pointNote(e.hf_pair(0), 400);
+  HF.linksDirty = true;
+  if (u >= 1) {
+    event(a.leg > 0 ? "played" : "played_back", {});
+    if (HF.loop) a.hold = now + HOLD_MS; else { HF.anim = null; HF.dir = 1; }
+  }
+  changed();
+}
+
+// controls
+$("home").addEventListener("click", () => { HF.e.hf_home(); event("home"); changed(); });
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+  const k = Number(b.dataset.preset); stopAnim();
+  HF.e.hf_preset(k); event("preset", { i: k }); pointNote(HF.e.hf_pair(0), 600); pointsChanged();
+}));
+$("lat").addEventListener("input", () => { const v = Number($("lat").value); setLatitude(v, HF.e.hf_per_latitude()); });
+$("nr").addEventListener("input", () => { const v = Number($("nr").value); setLatitude(HF.e.hf_latitude(), v); });
+$("turn").addEventListener("input", () => { const v = Number($("turn").value); setTurn(v); });
+wireBox($("latb"), (s) => { const v = parseNum(s); return isFinite(v) && setLatitude(snap(v, -85, 85, 5), HF.e.hf_per_latitude()); });
+wireBox($("nrb"), (s) => { const v = parseNum(s); return isFinite(v) && setLatitude(HF.e.hf_latitude(), snap(v, 1, 48, 1)); });
+wireBox($("turnb"), (s) => { const v = parseNum(s); return isFinite(v) && setTurn(snap(v, 0, 355, 5)); });
+$("tt").addEventListener("input", () => { const v = Number($("tt").value); stopAnim(); HF.dir = 1; setT(v * 100); HF.linksDirty = true; pointNote(HF.e.hf_pair(0), 300); });
+wireBox($("ttb"), (s) => { const v = parseNum(s); if (!isFinite(v)) return false; stopAnim(); HF.dir = 1; setT(snap(v, 0, 100, 1) * 100); return true; });
+function pairBox(which) {
+  return (s) => {
+    const v = parseNum(s), n = HF.e.hf_count(); if (!isFinite(v) || n < 2) return false;
+    const k = snap(v, 1, n, 1) - 1, other = HF.e.hf_pair(1 - which);
+    const ok = which === 0 ? HF.e.hf_set_pair(k, other) === 0 : HF.e.hf_set_pair(other, k) === 0;
+    if (ok) { event("pair", { a: HF.e.hf_pair(0), b: HF.e.hf_pair(1) }); pointNote(k, 400); }
+    return ok;
+  };
+}
+wireBox($("ringa"), pairBox(0));
+wireBox($("ringb"), pairBox(1));
+$("play").addEventListener("click", () => { if (HF.anim) { stopAnim(); event("pause"); } else play(false); });
+$("loop").addEventListener("click", () => { HF.loop = !HF.loop; event("loop", { on: HF.loop }); changed(); });
+$("clear").addEventListener("click", () => { stopAnim(); HF.e.hf_clear(); stopVoice(); event("clear"); pointsChanged(); });
+
+// ---- gestures on the 3D view: drag turns, pinch / wheel zooms, right or middle drag pans, tap picks a ring
+const pointers = new Map();
+let pinch = null, moved = 0, downT = 0, dragOnly = false, zoomRest = 0;
+function local(ev, el) { const r = el.getBoundingClientRect(); return [(ev.clientX - r.left) * el.width / r.width, (ev.clientY - r.top) * el.height / r.height]; }
+function zoomBy(x, y, steps) {
+  zoomRest += steps;
+  const i = Math.trunc(zoomRest);
+  if (i) { HF.e.hf_zoom_at(Math.round(x * 16), Math.round(y * 16), Math.max(-64, Math.min(64, i))); zoomRest -= i; changed(); }
+}
+function pinchState() {
+  const [a, b] = [...pointers.values()];
+  return { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+}
+function ringAt(x, y) {        // the ring drawn nearest to (x, y), within 16 CSS px
+  const e = HF.e, n = e.hf_frame(), buf = new Int32Array(e.memory.buffer, e.hf_buffer(), n * 3);
+  let best = -1, bd = Math.pow(16 * HF.rs, 2);
+  for (let i = 0; i < n; i++) {
+    const f = buf[3 * i + 2];
+    if (((f >> 3) & 7) !== 1) continue;
+    const dx = buf[3 * i] / 16 - x, dy = buf[3 * i + 1] / 16 - y, d = dx * dx + dy * dy;
+    if (d < bd) { bd = d; best = f >> 8; }
+  }
+  return best;
+}
+function tapRing(x, y) {
+  const k = ringAt(x, y), e = HF.e;
+  if (k < 0) return -1;
+  const b = e.hf_pair(1);
+  if (k !== b && b >= 0) e.hf_set_pair(b, k); else if (k !== e.hf_pair(0) && e.hf_pair(0) >= 0) e.hf_set_pair(e.hf_pair(0), k);
+  HF.ringTaps++; event("ring_tap", { ring: k, a: e.hf_pair(0), b: e.hf_pair(1) }); pointNote(k, 500); changed();
+  return k;
+}
+cv.addEventListener("pointerdown", (ev) => {
+  if (!HF.ready) return;
+  try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+  pointers.set(ev.pointerId, local(ev, cv));
+  if (pointers.size === 1) { moved = 0; downT = performance.now(); dragOnly = ev.pointerType === "mouse" && (ev.button === 1 || ev.button === 2); }
+  if (dragOnly) ev.preventDefault();
+  if (pointers.size === 2) pinch = pinchState();
+});
+cv.addEventListener("pointermove", (ev) => {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = local(ev, cv), old = pointers.get(ev.pointerId);
+  pointers.set(ev.pointerId, p);
+  if (pointers.size === 1) {
+    const dx = p[0] - old[0], dy = p[1] - old[1];
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (dragOnly) { if (dx || dy) { HF.e.hf_pan(Math.round(dx * 16), Math.round(dy * 16)); changed(); } }
+    else if (moved > 8 * HF.rs) {
+      const k = 18000 / Math.max(200, Math.min(cv.width, cv.height));
+      HF.e.hf_rotate(Math.round(dx * k), Math.round(dy * k)); changed();
+    }
+  } else if (pointers.size === 2 && pinch) {
+    const now = pinchState();
+    HF.e.hf_pan(Math.round((now.m[0] - pinch.m[0]) * 16), Math.round((now.m[1] - pinch.m[1]) * 16));
+    zoomBy(now.m[0], now.m[1], 16 * Math.log2(now.d / pinch.d));
+    changed(); pinch = now; moved += 99;
+  }
+});
+function endPointer(ev) {
+  if (!pointers.has(ev.pointerId)) return;
+  const p = pointers.get(ev.pointerId);
+  pointers.delete(ev.pointerId);
+  if (pointers.size < 2) { if (pinch) event("pinch", { zoom: HF.e.hf_view(2) }); pinch = null; }
+  if (pointers.size === 0 && dragOnly) { if (moved > 0) event("mouse_drag", { button: "right/middle" }); dragOnly = false; return; }
+  if (pointers.size === 0 && moved > 8 * HF.rs && moved < 99) event("rotate", { yaw: HF.e.hf_view(0), pitch: HF.e.hf_view(1) });
+  if (pointers.size === 0 && moved <= 8 * HF.rs && ev.type === "pointerup" && performance.now() - downT < 500) tapRing(p[0], p[1]);
+}
+cv.addEventListener("pointerup", endPointer);
+cv.addEventListener("pointercancel", endPointer);
+for (const el of [cv, bc]) {
+  el.addEventListener("gesturestart", (ev) => ev.preventDefault());
+  el.addEventListener("dblclick", (ev) => ev.preventDefault());
+  el.addEventListener("contextmenu", (ev) => { ev.preventDefault(); HF.menus++; });   // canvases only
+  el.addEventListener("mousedown", (ev) => { if (ev.button === 1) ev.preventDefault(); });
+  el.addEventListener("auxclick", (ev) => ev.preventDefault());
+}
+cv.addEventListener("wheel", (ev) => {
+  if (!HF.ready) return;
+  ev.preventDefault();
+  const [x, y] = local(ev, cv);
+  zoomBy(x, y, Math.max(-16, Math.min(16, -ev.deltaY / 12)));
+}, { passive: false });
+
+// ---- gestures on the base sphere: tap adds, drag a point moves it, drag elsewhere turns it
+const BP = { id: null, start: null, last: null, point: -1, moved: 0, t: 0 };
+bc.addEventListener("pointerdown", (ev) => {
+  if (!HF.ready || BP.id !== null) return;
+  ev.stopPropagation();
+  try { bc.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+  const p = local(ev, bc);
+  BP.id = ev.pointerId; BP.start = p; BP.last = p; BP.moved = 0; BP.t = performance.now();
+  BP.point = HF.e.hf_hit(Math.round(p[0] * 16), Math.round(p[1] * 16), Math.round(16 * 14 * HF.rs));
+  if (BP.point >= 0) pointNote(BP.point, 400);
+});
+bc.addEventListener("pointermove", (ev) => {
+  if (ev.pointerId !== BP.id) return;
+  const p = local(ev, bc), dx = p[0] - BP.last[0], dy = p[1] - BP.last[1];
+  BP.last = p; BP.moved += Math.abs(dx) + Math.abs(dy);
+  if (BP.moved <= 6 * HF.rs) return;
+  if (BP.point >= 0) {
+    if (HF.e.hf_move(BP.point, Math.round(p[0] * 16), Math.round(p[1] * 16)) === 0) { pointNote(BP.point, 400); pointsChanged(); }
+  } else {
+    const k = 18000 / Math.max(100, bc.width);
+    HF.e.hf_base_rotate(Math.round(dx * k), Math.round(dy * k)); changed();
+  }
+});
+function endBase(ev) {
+  if (ev.pointerId !== BP.id) return;
+  BP.id = null;
+  if (BP.moved > 6 * HF.rs) {
+    if (BP.point >= 0) { HF.moves++; event("move_point", { i: BP.point, lat: HF.e.hf_point(BP.point, 4), lon: HF.e.hf_point(BP.point, 5) }); }
+    else event("base_rotate", { yaw: HF.e.hf_base_view(0), pitch: HF.e.hf_base_view(1) });
+    return;
+  }
+  if (ev.type !== "pointerup") return;
+  if (BP.point >= 0) {       // a tap on a point picks it as ring B
+    const a = HF.e.hf_pair(1);
+    if (a >= 0 && a !== BP.point) HF.e.hf_set_pair(a, BP.point);
+    event("point_tap", { i: BP.point }); changed(); return;
+  }
+  const k = HF.e.hf_add(Math.round(BP.start[0] * 16), Math.round(BP.start[1] * 16));
+  if (k >= 0) { HF.adds++; event("add_point", { i: k, lat: HF.e.hf_point(k, 4), lon: HF.e.hf_point(k, 5) }); pointNote(k, 600); pointsChanged(); }
+  else if (k === -2) { HF.full = true; event("full"); changed(); }
+}
+bc.addEventListener("pointerup", endBase);
+bc.addEventListener("pointercancel", endBase);
+
+window.addEventListener("keydown", (ev) => {
+  if (!HF.ready || ev.target.tagName === "TEXTAREA" || ev.target.tagName === "INPUT") return;
+  const W = cv.width, H = cv.height, e = HF.e;
+  const keys = { ArrowLeft: [-500, 0], ArrowRight: [500, 0], ArrowUp: [0, -500], ArrowDown: [0, 500] };
+  if (keys[ev.key] && ev.target === document.body) { ev.preventDefault(); e.hf_rotate(...keys[ev.key]); changed(); }
+  else if (ev.key === "+" || ev.key === "=") { e.hf_zoom_at(W * 8, H * 8, 4); changed(); }
+  else if (ev.key === "-") { e.hf_zoom_at(W * 8, H * 8, -4); changed(); }
+  else if (ev.key === "0") { e.hf_home(); changed(); }
+});
+
+function resize() {
+  const w = Math.max(200, $("stage").clientWidth);          // inside the 1 px border
+  const h = Math.floor(Math.min(w * (isPhone() ? 1.15 : 0.62), Math.max(300, innerHeight * 0.68)));
+  let rs = Math.min(2, devicePixelRatio || 1);
+  while (Math.round(w * rs) * Math.round(h * rs) > 1900000) rs *= 0.9;
+  HF.rs = rs;
+  cv.width = Math.round(w * rs); cv.height = Math.round(h * rs); cv.style.height = h + "px";
+  HF.e.hf_set_size(cv.width, cv.height);
+  const b = Math.round(Math.min(isPhone() ? 132 : 168, w * 0.36, h * 0.45));
+  bc.style.width = b + "px"; bc.style.height = b + "px"; bc.width = Math.round(b * rs); bc.height = bc.width;
+  HF.e.hf_base_size(bc.width);
+  $("btag").style.bottom = (b + 12) + "px";
+  HF.dirty = true;
+}
+window.addEventListener("resize", () => { if (HF.ready) resize(); });
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!HF.ready) return;
+  if (HF.anim) stepAnim(now);
+  if (HF.linksDirty && now - HF.linksAt > 250) refreshText();
+  if (HF.dirty) { draw(); countFrame(); }
+}
+
+async function wasmBytes() {
+  const src = new URLSearchParams(location.search).get("wasm");
+  if (src) return new Uint8Array(await (await fetch(src, { cache: "no-store" })).arrayBuffer());
+  const bin = atob(WASM_B64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+(async () => {
+  applyLang();
+  try {
+    const env = { __gnat_put_exception(addr, len, line) { recordError("Ada exception in WebAssembly", "wasm", line); } };
+    const { instance } = await WebAssembly.instantiate(await wasmBytes(), { env });
+    HF.e = instance.exports;
+    HF.e.it_init();
+    HF.ready = true;
+    resize(); allLinks(true); refreshText();
+    event("ready", { abi: HF.e.it_abi_version(), version: HF.e.it_version_major() + "." + HF.e.it_version_minor() + "." + HF.e.it_version_patch() });
+  } catch (err) {
+    recordError(err && err.stack || err, "hopf/index.html", 0);
+    $("detail").textContent = t("loadError") + " " + err;
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -389,13 +389,13 @@ function setLatitude(lat, n) {
   pointsChanged(); return ok;
 }
 function setTurn(d) { const ok = HF.e.hf_set_turn(d) === 0; if (ok) event("turn", { deg: d }); changed(); return ok; }
-// The flow: like Riemann v0.6.1, 1,650 ms each way, a 600 ms hold, and Loop repeats it.
-const STEP_MS = 1650, HOLD_MS = 600;
+// The flow: like Riemann, 1,650 ms each way, turning straight back (v0.7.1), and Loop repeats it.
+const STEP_MS = 1650;
 function smooth(f) { return f * f * (3 - 2 * f); }
 function unsmooth(y) { return 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3); }
 function startLeg(dir) {
   const g0 = unsmooth(Math.max(0, Math.min(1, HF.e.hf_t() / 10000))), span = dir > 0 ? 1 - g0 : g0;
-  HF.anim = { leg: dir, t0: performance.now(), g0, dur: STEP_MS * span + 1, hold: 0 };
+  HF.anim = { leg: dir, t0: performance.now(), g0, dur: STEP_MS * span + 1 };
   HF.dir = dir;
 }
 function play(fromStart) {
@@ -416,11 +416,6 @@ function play(fromStart) {
 function stopAnim() { if (HF.anim) { HF.anim = null; changed(); } }
 function stepAnim(now) {
   const a = HF.anim, e = HF.e;
-  if (a.hold) {
-    if (!HF.loop) { HF.anim = null; changed(); }
-    else if (now >= a.hold) startLeg(-a.leg);
-    return;
-  }
   const u = Math.min(1, (now - a.t0) / a.dur);
   const g = a.leg > 0 ? a.g0 + (1 - a.g0) * u : a.g0 * (1 - u);
   e.hf_set_t(u >= 1 ? (a.leg > 0 ? 10000 : 0) : Math.round(10000 * smooth(g)));
@@ -428,7 +423,7 @@ function stepAnim(now) {
   HF.linksDirty = true;
   if (u >= 1) {
     event(a.leg > 0 ? "played" : "played_back", {});
-    if (HF.loop) a.hold = now + HOLD_MS; else { HF.anim = null; HF.dir = 1; }
+    if (HF.loop) startLeg(-a.leg); else { HF.anim = null; HF.dir = 1; }   // v0.7.1: no hold, it turns straight back
   }
   changed();
 }

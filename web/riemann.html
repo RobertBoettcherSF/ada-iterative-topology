@@ -430,8 +430,8 @@ function parseComplex(s) {
 function changed() { RS.dirty = true; refreshText(); }
 function setT(T) { RS.e.rs_set_t(Math.max(0, Math.min(10000, Math.round(T)))); changed(); }
 // v0.6.1: each direction takes 1.1 times v0.6's 1,500 ms per step; with Loop on the map
-// runs forward, holds, runs back, holds, and repeats until paused.
-const STEP_MS = 1650, HOLD_MS = 600;
+// runs forward, then straight back (no hold since v0.7.1), and repeats until paused.
+const STEP_MS = 1650;
 function smooth(f) { return f * f * (3 - 2 * f); }
 function unsmooth(y) { return 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3); }      // smooth's inverse on 0 .. 1
 function easedOf(g) {                       // linear progress 0 .. 1 -> time, each step eased
@@ -444,7 +444,7 @@ function linearOf(T) {
 }
 function startLeg(dir) {
   const n = RS.e.rs_steps(), g0 = linearOf(RS.e.rs_t()), span = dir > 0 ? 1 - g0 : g0;
-  RS.anim = { leg: dir, t0: performance.now(), g0, dur: STEP_MS * n * span + 1, hold: 0 };
+  RS.anim = { leg: dir, t0: performance.now(), g0, dur: STEP_MS * n * span + 1 };
   RS.dir = dir;
 }
 function play(fromStart) {
@@ -466,18 +466,13 @@ function play(fromStart) {
 function stopAnim() { if (RS.anim) { RS.anim = null; changed(); } }
 function stepAnim(now) {
   const a = RS.anim, e = RS.e;
-  if (a.hold) {
-    if (!RS.loop) { RS.anim = null; changed(); }
-    else if (now >= a.hold) startLeg(-a.leg);
-    return;
-  }
   const u = Math.min(1, (now - a.t0) / a.dur);
   const g = a.leg > 0 ? a.g0 + (1 - a.g0) * u : a.g0 * (1 - u);
   e.rs_set_t(u >= 1 ? (a.leg > 0 ? 10000 : 0) : Math.round(10000 * easedOf(g)));
   pointNote(400);
   if (u >= 1) {
     event(a.leg > 0 ? "played" : "played_back", { map: e.rs_map() });
-    if (RS.loop) a.hold = now + HOLD_MS; else { RS.anim = null; RS.dir = 1; }
+    if (RS.loop) startLeg(-a.leg); else { RS.anim = null; RS.dir = 1; }   // v0.7.1: no hold, it turns straight back
   }
   changed();
 }

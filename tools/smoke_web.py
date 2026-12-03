@@ -791,7 +791,7 @@ def riemann(page, tag, phone, browser_name, w):
     box.fill("2"); box.press("Enter")
     check(ev(e + "rs_point(12)") == 2000 and "|z| = 2" in page.locator("#abs").inner_text(), tag + ": typing 2 moves the point to |z| = 2")
 
-    # v0.6.1: Loop (on by default): forward 1.65 s per step, hold 0.6 s, back, hold, again
+    # v0.6.1 / v0.7.1: Loop (on by default): forward 1.65 s per step, then straight back (no hold), again
     check(page.locator("#loop").get_attribute("aria-pressed") == "true" and ev("RS.loop") is True, tag + ": Loop is on by default")
     page.locator("[data-map='1']").click()
     tm = ev("""() => new Promise((res) => { const e = RS.e, t0 = performance.now(), r = {};
@@ -805,8 +805,8 @@ def riemann(page, tag, phone, browser_name, w):
     ok = all(k in tm for k in ("end", "leaveEnd", "start", "again"))
     check(ok and 1450 <= tm["end"] <= 2400 and 1450 <= tm["start"] - tm["leaveEnd"] <= 2400,
           tag + ": 1/z takes about 1.65 s each way (10 % slower than v0.6) " + json.dumps(tm))
-    check(ok and 450 <= tm["leaveEnd"] - tm["end"] <= 1100 and 450 <= tm["again"] - tm["start"] <= 1100 and tm["anim"],
-          tag + ": it holds about 0.6 s at each end and loops on " + json.dumps(tm))
+    check(ok and tm["leaveEnd"] - tm["end"] <= 250 and tm["again"] - tm["start"] <= 250 and tm["anim"],
+          tag + ": no hold at either end: it turns straight back and loops on " + json.dumps(tm))
     page.wait_for_timeout(500)
     ev("() => { const el = document.getElementById('tt'); el.value = 30; el.dispatchEvent(new Event('input', { bubbles: true })); }")
     page.wait_for_timeout(300)
@@ -1119,7 +1119,7 @@ def hopf(page, tag, phone, browser_name, w):
     check(ev("[HF.e.hf_pair(0), HF.e.hf_pair(1)]") == [2, 7] and ev(e + "hf_linking()") == 1 and "Yes" in page.locator("#linked").inner_text(),
           tag + ": rings 3 and 8 are linked: " + page.locator("#linked").inner_text())
 
-    # Loop (on by default): forward 1.65 s, hold 0.6 s, back, hold, again
+    # Loop (on by default): forward 1.65 s, straight back (no hold since v0.7.1), again
     check(page.locator("#loop").get_attribute("aria-pressed") == "true" and ev("HF.loop") is True, tag + ": Loop is on by default")
     page.locator("#play").click()
     tm = ev("""() => new Promise((res) => { const e = HF.e, t0 = performance.now(), r = {};
@@ -1133,8 +1133,8 @@ def hopf(page, tag, phone, browser_name, w):
     ok = all(k in tm for k in ("end", "leaveEnd", "start", "again"))
     check(ok and 1450 <= tm["end"] <= 2400 and 1450 <= tm["start"] - tm["leaveEnd"] <= 2400,
           tag + ": the flow takes about 1.65 s each way " + json.dumps(tm))
-    check(ok and 450 <= tm["leaveEnd"] - tm["end"] <= 1100 and 450 <= tm["again"] - tm["start"] <= 1100 and tm["anim"],
-          tag + ": it holds about 0.6 s at each end and loops on " + json.dumps(tm))
+    check(ok and tm["leaveEnd"] - tm["end"] <= 250 and tm["again"] - tm["start"] <= 250 and tm["anim"],
+          tag + ": no hold at either end: it turns straight back and loops on " + json.dumps(tm))
     page.wait_for_timeout(300)
     slide("tt", 30)
     page.wait_for_timeout(300)

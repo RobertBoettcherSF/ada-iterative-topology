@@ -1,6 +1,6 @@
-# ada-iterative-topology — design 0.7
+# ada-iterative-topology — design 0.7.1
 
-Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 and v0.6.1, item 7 as v0.7 (2026-11-29 … 12-02, Europe/Berlin). Later sections are plans, refined at
+Status: item 1 landed as v0.1 … v0.1.3, item 2 as v0.2 and v0.2.1, item 3 as v0.3 and v0.3.1, item 4 as v0.4, item 5 as v0.5 and v0.5.1, item 6 as v0.6 and v0.6.1, item 7 as v0.7 and v0.7.1 (2026-11-29 … 12-03, Europe/Berlin). Later sections are plans, refined at
 each item's own plan and Go.
 
 ## 1. Purpose and audience
@@ -87,7 +87,7 @@ subtypes everywhere. `SPARK_Mode` stays off and only smoke tests run until featu
 4. The Collatz loop — landed as v0.4, see section 10d.
 5. The Mandelbrot set — landed as v0.5 and v0.5.1, see section 10e.
 6. The Riemann sphere — landed as v0.6 and v0.6.1, see section 10f.
-7. The Hopf fibration — landed as v0.7, see section 10g.
+7. The Hopf fibration — landed as v0.7 and v0.7.1, see section 10g.
 8. Physics toys (kept): Penrose/CCC conformal diagram; double slit with a delayed-choice toggle. v0.8.
 9. Freeze, then SPARK Stone → Silver, `proof/gnatprove.out`, Robert-run pending until his FSF 15.0 run. v1.0.
 
@@ -530,7 +530,7 @@ drawn fainter; all are thick and bright (×1.5 on phones), the chosen pair thick
 latitude → torus, nested tori, great circle → Clifford torus, random points (all linked), north
 pole → a line. Sliders with number boxes: latitude (−85 … 85 in 5°), rings (1 … 48), turn S³
 (0 … 355 in 5°), flow (0 … 100 %). The flow has Play and the same Loop as Riemann v0.6.1: forward
-1.65 s, hold 0.6 s, back, repeat; the slider or the box pauses it, Play goes on. Reduced motion:
+1.65 s, hold 0.6 s, back, repeat (the holds went in v0.7.1); the slider or the box pauses it, Play goes on. Reduced motion:
 no loop, Play jumps between start and end. Sound only after "Tap for sound": one sine voice,
 peak 0.008, following the height of the point placed, moved or flowing. Debug and F9 report the
 settings; four languages.
@@ -538,6 +538,13 @@ settings; four languages.
 **Known limits.** A parallel view of the projected space, not perspective. Ring parts beyond 30
 units are not drawn, so far out, zoomed out, rings show gaps. "All pairs" covers the first 16 rings
 (120 pairs); two base points closer than 0.035 report "too close to tell". 64 rings at most.
+
+**v0.7.1** (Go "OK" 10:52, 2026-12-03). The Loop on the Hopf and Riemann pages no longer holds
+0.6 s at either end: the animation turns straight back and keeps moving (each leg is eased, so it
+slows into the turn rather than jumping). Still 1.65 s per direction (per step on Riemann), the
+Loop switch, the slider and box pause it and Play goes on; reduced motion never loops. Web checks
+now ask for no hold (at most 0.25 s between reaching an end and leaving it) and about 1.65 s each
+way. No Ada change beyond the version.
 
 ## 11. Planned package specs (item 8)
 
